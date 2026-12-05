@@ -276,6 +276,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .console .t{color:var(--faint);margin-right:8px}
 .console .good{color:#7cf0bd}.console .bad{color:#ff8a9a}.console .info{color:#7fe7de}.console .sys{color:var(--gold)}
 
+.ver{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-align:center;margin-top:10px;opacity:.7}
 .toast{position:fixed;bottom:26px;right:30px;padding:12px 18px;border-radius:10px;background:var(--panel2);border:1px solid var(--gold);color:var(--gold-hi);font-size:13px;letter-spacing:.06em;
   transform:translateY(20px);opacity:0;transition:.3s;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .toast.on{transform:none;opacity:1}
@@ -328,6 +329,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
     <div class="av"><img id="meIcon" alt=""></div>
     <div><b id="meName">Sin conexion</b><small><span class="dot" id="meDot"></span><span id="meSub">Abre el cliente de League</span></small></div>
   </div>
+  <div class="ver" id="ver"></div>
 </aside>
 
 <main>
@@ -508,6 +510,7 @@ const TOGGLES = [
   {k:"auto_pick", n:"Elegir campeon", s:"Tu main o el mejor para la partida"},
   {k:"lock_in", n:"Bloquear campeon", s:"Si lo apagas, solo lo selecciona"},
   {k:"auto_runes", n:"Runas", s:"Las de mejor win rate contra tu rival"},
+  {k:"auto_update", n:"Actualizar automaticamente", s:"Instala la version nueva de GitHub (nunca en partida)"},
   {k:"auto_items", n:"Objetos", s:"Set en la tienda segun tu campeon y el equipo enemigo"},
   {k:"auto_spells", n:"Hechizos", s:"Flash donde elijas (D o F) y el mejor en la otra"},
 ];
@@ -825,6 +828,11 @@ async function tick(){
   try{
     const st = await api("/api/state?since="+S.since);
     if(st.connected && !S.static) await loadStatic();
+    if(st.version){
+      if(S.version && S.version !== st.version){ location.reload(); return; }  // se actualizo: carga la interfaz nueva
+      if(!S.version && st.updated_from) setTimeout(()=>toast(`Actualizado a v${st.version}`), 600);
+      S.version = st.version; $("#ver").textContent = "v" + st.version;
+    }
     renderSide(st); renderSetup(st); renderLive(st); renderLogs(st.log || []);
   }catch(e){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";

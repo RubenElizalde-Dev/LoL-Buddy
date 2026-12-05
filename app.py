@@ -28,6 +28,10 @@ if sys.stderr is None:
 import lol_auto as L
 import preflight
 import simular
+import updater
+
+VERSION = "1.4.0"
+IDLE_PHASES = (None, "None", "Lobby", "EndOfGame", "PreEndOfGame", "WaitingForStats")
 
 HERE = L.HERE
 # ui.html va dentro del .exe (carpeta temporal _MEIPASS) o junto al script
@@ -40,14 +44,14 @@ DEFAULT_CONFIG = {
     "auto_runes": True, "auto_spells": True, "auto_items": True, "main_winrate_minimo": 0.49,
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
-    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {},
+    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "auto_update": True,
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
-    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "main_winrate_minimo": float,
+    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "auto_update": bool, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
 }
@@ -152,6 +156,8 @@ class App:
             "connected": bool(self.lcu),
             "summoner": self.summoner,
             "phase": self.phase,
+            "version": VERSION,
+            "updated_from": UPDATED_FROM,
             "running": self.running,
             "simulation": bool(self.sim_bot),
             "sim_running": self.sim_running,
@@ -364,11 +370,57 @@ def open_window(url):
 
 def watchdog():
     """Cierra el programa cuando cierras la ventana (deja de preguntar por el estado)."""
+    started = time.time()
     while True:
         time.sleep(5)
         if APP.last_poll and time.time() - APP.last_poll > 150:
             L.log("Ventana cerrada. Adios.")
             os._exit(0)
+        # Reiniciado tras actualizar sin abrir ventana: si la ventana anterior ya no existe, se cierra.
+        if UPDATED_FROM and not APP.last_poll and time.time() - started > 90:
+            os._exit(0)
+
+
+def update_now(server, found, window_open):
+    """Instala la version nueva y reinicia. Devuelve False si no se pudo (sigue la actual)."""
+    tag, url = found
+    L.log(f"Hay una version nueva ({tag}). Descargando...")
+    try:
+        updater.install(url)
+    except Exception as e:
+        L.log(f"No pude actualizar: {e}")
+        return False
+    L.log(f"Actualizado a {tag}. Reiniciando...")
+    args = [a for a in sys.argv[1:] if not a.startswith("--updated-from=")] + [f"--updated-from={VERSION}"]
+    if window_open and "--no-window" not in args:
+        args.append("--no-window")  # la ventana que ya tienes abierta se conecta sola a la nueva
+    server.server_close()
+    updater.restart(args)
+    os._exit(0)
+
+
+def auto_update_loop(server):
+    """Cada 3 horas busca actualizaciones y las instala cuando no estas en partida ni en seleccion."""
+    pending = None
+    while True:
+        time.sleep(60 if pending else 3 * 3600)
+        if not APP.cfg.get("auto_update", True):
+            continue
+        pending = pending or updater.newer_than(VERSION)
+        if pending and APP.phase in IDLE_PHASES and not APP.sim_running:
+            update_now(server, pending, window_open=True)
+            pending = None
+
+
+UPDATED_FROM = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--updated-from=")), None)
+
+
+def read_config():
+    try:
+        with open(L.CONFIG_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
 
 
 def main():
@@ -380,8 +432,16 @@ def main():
         # Ya hay uno abierto: solo abre la ventana.
         open_window(url)
         return
+    if updater.FROZEN:
+        threading.Thread(target=updater.cleanup_old, daemon=True).start()
+        if read_config().get("auto_update", True) and not UPDATED_FROM:
+            found = updater.newer_than(VERSION)
+            if found:
+                update_now(server, found, window_open="--no-window" in sys.argv)
     APP = App()
-    L.log("LoL Auto iniciado.")
+    L.log(f"LoL Auto v{VERSION} iniciado." + (f" (actualizado desde v{UPDATED_FROM})" if UPDATED_FROM else ""))
+    if updater.FROZEN:
+        threading.Thread(target=auto_update_loop, args=(server,), daemon=True).start()
     threading.Thread(target=APP.loop, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     if "--no-window" not in sys.argv:

@@ -1,0 +1,64 @@
+# LoL Auto Champ Select
+
+Asistente para la selección de campeón de **League of Legends**. Lo dejas abierto, buscas partida y juegas: el programa se encarga del resto.
+
+## Qué hace
+
+- **Acepta la partida** en cuanto aparece.
+- **Banea** al campeón más baneado del parche (según op.gg). Nunca banea a tus mains ni lo que haya seleccionado un aliado.
+- **Elige campeón** según tu línea y tu rival de línea:
+  - Si uno de tus **mains** (máx. 3 por línea) tiene buen win rate en esa partida, elige ese.
+  - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).
+  - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
+- **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
+- **Hechizos**: Flash siempre en **D** y el mejor segundo hechizo en **F** (Castigo en jungla).
+- **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
+- **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente.
+
+## Cómo usarlo
+
+1. Descarga `LoL Auto.exe` desde la sección **Releases** de este repositorio.
+2. Ponlo en una carpeta (ahí se guardarán `config.json` con tus mains y `registro.txt`).
+3. Abre el cliente de League y haz doble clic en `LoL Auto.exe`.
+
+La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
+
+## Configuración
+
+Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o editando `config.json`:
+
+| Opción | Qué hace |
+|---|---|
+| `mains` | Hasta 3 campeones por línea (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`) en orden de preferencia |
+| `main_winrate_minimo` | Win rate mínimo para usar un main (por defecto 49%) |
+| `rol_principal_minimo` | Evita picks raros: el campeón debe jugarse en esa línea al menos este % |
+| `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
+| `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
+| `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
+
+## Desde el código
+
+Requiere Python 3 (sin librerías extra).
+
+```
+python app.py              # interfaz
+python lol_auto.py         # versión solo consola
+python lol_auto.py --test  # comprueba conexión y datos
+python simular.py mid      # simulación en consola
+compilar.bat               # genera LoL Auto.exe (necesita: pip install pyinstaller)
+```
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `app.py` | Ventana / servidor local de la interfaz |
+| `ui.html` | La interfaz |
+| `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
+| `simular.py` | Selección de campeón simulada para probar |
+| `config.json` | Tus mains y ajustes |
+| `icono.ico` | Icono |
+
+## Aviso
+
+Usa la API local del cliente de League (como Blitz o Porofessor) y no toca nada dentro de la partida. Aun así, Riot no aprueba oficialmente la selección automática de campeones: úsalo bajo tu responsabilidad. No está afiliado a Riot Games ni a op.gg.

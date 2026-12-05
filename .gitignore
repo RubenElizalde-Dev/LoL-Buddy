@@ -1,0 +1,14 @@
+# Se genera al usar el programa
+registro.txt
+diagnostico.json
+config.json.tmp
+
+# Python
+__pycache__/
+*.pyc
+
+# Compilacion (el .exe se sube en Releases)
+*.exe
+build/
+dist/
+*.spec

@@ -1,0 +1,382 @@
+"""
+LoL Auto - interfaz
+Abre una ventana (Edge en modo app) con la interfaz y corre el bot en segundo plano.
+Uso: python app.py   (o doble clic en Iniciar.bat)
+"""
+import copy
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# Sin consola (pythonw / .exe) no hay stdout/stderr: se redirigen a nada.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+import lol_auto as L
+import simular
+
+HERE = L.HERE
+# ui.html va dentro del .exe (carpeta temporal _MEIPASS) o junto al script
+RES = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+UI_PATH = os.path.join(RES, "ui.html")
+ICON_PATH = os.path.join(RES, "icono.ico")
+DEFAULT_CONFIG = {
+    "mains": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
+    "auto_accept": True, "auto_ban": True, "auto_pick": True, "lock_in": True,
+    "auto_runes": True, "auto_spells": True, "main_winrate_minimo": 0.49,
+    "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
+    "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
+    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True,
+}
+PORT = 47821
+CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
+EDITABLE = {
+    "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
+    "auto_runes": bool, "auto_spells": bool, "main_winrate_minimo": float,
+    "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
+    "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
+}
+LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
+
+
+class App:
+    def __init__(self):
+        if not os.path.exists(L.CONFIG_PATH):
+            write_config(DEFAULT_CONFIG)
+        with open(L.CONFIG_PATH, encoding="utf-8") as f:
+            self.cfg = {**DEFAULT_CONFIG, **json.load(f)}
+        self.running = self.cfg.get("activo", True)
+        self.lcu = None
+        self.bot = None
+        self.summoner = None
+        self.phase = None
+        self.static = None
+        self.splash = {}
+        self.assets = {}
+        self.sim_bot = None
+        self.sim_running = False
+        self.last_poll = None
+        self.lock = threading.Lock()
+
+    # ------------------------------------------------------------ conexion y bucle
+    def try_connect(self):
+        creds = L.find_credentials()
+        if not creds:
+            return False
+        lcu = L.LCU(*creds)
+        try:
+            me = lcu.get("/lol-summoner/v1/current-summoner") or {}
+        except Exception:
+            return False
+        if not me:
+            return False
+        self.lcu = lcu
+        self.summoner = {"name": me.get("gameName") or me.get("displayName") or "?",
+                         "tag": me.get("tagLine") or "",
+                         "icon": f"/lol-game-data/assets/v1/profile-icons/{me.get('profileIconId', 1)}.jpg",
+                         "level": me.get("summonerLevel")}
+        self.bot = L.AutoChampSelect(lcu, self.cfg)
+        self.bot.load_champions()
+        self.load_static()
+        L.log(f"Conectado al cliente como {self.summoner['name']}.")
+        return True
+
+    def load_static(self):
+        champs = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
+        perks = self.lcu.get("/lol-game-data/assets/v1/perks.json") or []
+        styles = (self.lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
+        spells = self.lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []
+        self.static = {
+            "champions": sorted([{"id": c["id"], "name": c["name"], "alias": c.get("alias", ""),
+                                  "icon": c["squarePortraitPath"]}
+                                 for c in champs if 0 < c["id"] < 10000], key=lambda c: c["name"]),
+            "perks": {p["id"]: {"name": p["name"], "icon": p["iconPath"]} for p in perks},
+            "styles": {s["id"]: {"name": s["name"], "icon": s["iconPath"]} for s in styles},
+            "spells": {s["id"]: {"name": s["name"], "icon": s["iconPath"]} for s in spells},
+        }
+
+    def loop(self):
+        last_try = 0
+        while True:
+            try:
+                if not self.lcu:
+                    if time.time() - last_try > 5:
+                        last_try = time.time()
+                        if not self.try_connect():
+                            self.phase = None
+                else:
+                    self.phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
+                    if self.phase == "ChampSelect" and self.sim_bot and not self.sim_running:
+                        self.sim_bot = None  # una seleccion real reemplaza la simulacion
+                    if self.running:
+                        self.bot.tick()
+            except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
+                if self.lcu and not self.client_alive():
+                    L.log("Se perdio la conexion con el cliente. Esperando a que vuelva...")
+                    self.lcu = self.bot = self.summoner = None
+                    self.phase = None
+            except Exception as e:
+                L.log(f"Error: {e}")
+            time.sleep(1)
+
+    def client_alive(self):
+        try:
+            self.lcu.get("/lol-gameflow/v1/gameflow-phase")
+            return True
+        except Exception:
+            return False
+
+    # ------------------------------------------------------------ acciones de la interfaz
+    def state(self, since):
+        self.last_poll = time.time()
+        shown = self.sim_bot or self.bot
+        return {
+            "connected": bool(self.lcu),
+            "summoner": self.summoner,
+            "phase": self.phase,
+            "running": self.running,
+            "simulation": bool(self.sim_bot),
+            "sim_running": self.sim_running,
+            "view": shown.view if shown else None,
+            "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
+        }
+
+    def save_config(self, changes):
+        with self.lock:
+            for k, typ in EDITABLE.items():
+                if k in changes:
+                    self.cfg[k] = typ(changes[k])
+            if "mains" in changes:
+                mains = {}
+                for lane in LANES:
+                    names = [str(n) for n in (changes["mains"].get(lane) or [])][:3]
+                    mains[lane] = names
+                self.cfg["mains"] = mains
+            if "rango_estadisticas" in changes and self.bot:
+                self.bot.stats = L.Stats(self.cfg["rango_estadisticas"])
+            self.cfg["activo"] = self.running
+            write_config(self.cfg)
+
+    def set_running(self, value):
+        self.running = bool(value)
+        self.cfg["activo"] = self.running
+        write_config(self.cfg)
+        L.log("Bot ACTIVADO." if self.running else "Bot en PAUSA (no hara nada en el cliente).")
+
+    def simulate(self, lane):
+        if self.sim_running or not self.lcu:
+            return False
+        lane = simular.POS_ALIASES.get(lane.lower(), "middle")
+
+        def run():
+            self.sim_running = True
+            try:
+                cfg = copy.deepcopy(self.cfg)
+                cfg.update(pick_delay_seconds=0, accept_delay_seconds=0, ban_delay_seconds=0,
+                           ban_retry_seconds=0)
+                fake = simular.FakeLCU(self.lcu, lane)
+                bot = L.AutoChampSelect(fake, cfg)
+                bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
+                fake.names = bot.champ_name
+                self.sim_bot = bot
+                L.log(f"--- Simulacion ({lane}) iniciada. No se toca tu cliente. ---")
+                for _ in range(25):
+                    bot.tick()
+                    fake.advance()
+                    if fake.step == 5:
+                        break
+                    time.sleep(0.8)
+                L.log("--- Simulacion terminada. ---")
+            except Exception as e:
+                L.log(f"Error en la simulacion: {e}")
+            finally:
+                self.sim_running = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def splash_path(self, cid):
+        if cid not in self.splash and self.lcu:
+            data = self.lcu.get(f"/lol-game-data/assets/v1/champions/{cid}.json") or {}
+            skins = data.get("skins") or [{}]
+            self.splash[cid] = skins[0].get("uncenteredSplashPath") or skins[0].get("splashPath")
+        return self.splash.get(cid)
+
+    def asset(self, path):
+        """Imagenes del cliente (con cache). Devuelve (bytes, tipo) o None."""
+        if path in self.assets:
+            return self.assets[path]
+        if not self.lcu or not path.startswith("/lol-game-data/"):
+            return None
+        r = urllib.request.Request(self.lcu.base + path, headers={"Authorization": self.lcu.headers["Authorization"]})
+        try:
+            with urllib.request.urlopen(r, context=self.lcu.ctx, timeout=10) as resp:
+                item = (resp.read(), resp.headers.get("Content-Type", "image/png"))
+        except Exception:
+            return None
+        if len(self.assets) > 800:
+            self.assets.clear()
+        self.assets[path] = item
+        return item
+
+
+def write_config(cfg):
+    tmp = L.CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, L.CONFIG_PATH)
+
+
+def cdragon_url(path):
+    rest = path.replace("/lol-game-data/assets/", "", 1).lower()
+    return CDRAGON + rest
+
+
+# ------------------------------------------------------------ servidor web local
+APP = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body=b"", ctype="application/json", headers=None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        cache = "max-age=86400" if ctype.startswith("image/") else "no-store"
+        self.send_header("Cache-Control", cache)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def json(self, obj, code=200):
+        self.send(code, json.dumps(obj, default=list).encode())
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        try:
+            if u.path in ("/", "/index.html"):
+                with open(UI_PATH, "rb") as f:
+                    return self.send(200, f.read(), "text/html; charset=utf-8")
+            if u.path == "/favicon.ico" and os.path.exists(ICON_PATH):
+                with open(ICON_PATH, "rb") as f:
+                    return self.send(200, f.read(), "image/x-icon")
+            if u.path == "/api/state":
+                return self.json(APP.state(int((q.get("since") or ["0"])[0])))
+            if u.path == "/api/static":
+                return self.json(APP.static or {})
+            if u.path == "/api/config":
+                return self.json(APP.cfg)
+            if u.path == "/asset":
+                p = (q.get("p") or [""])[0]
+                item = APP.asset(p)
+                if item:
+                    return self.send(200, item[0], item[1])
+                return self.send(302, headers={"Location": cdragon_url(p)})
+            if u.path.startswith("/splash/"):
+                cid = int(u.path.rsplit("/", 1)[1])
+                p = APP.splash_path(cid)
+                item = APP.asset(p) if p else None
+                if item:
+                    return self.send(200, item[0], item[1])
+                return self.send(302, headers={
+                    "Location": f"https://cdn.communitydragon.org/latest/champion/{cid}/splash-art/centered"})
+            self.send(404, b"{}")
+        except Exception as e:
+            traceback.print_exc()
+            self.json({"error": str(e)}, 500)
+
+    def do_POST(self):
+        try:
+            data = self.body()
+            if self.path == "/api/config":
+                APP.save_config(data)
+                return self.json({"ok": True, "config": APP.cfg})
+            if self.path == "/api/running":
+                APP.set_running(data.get("running"))
+                return self.json({"ok": True})
+            if self.path == "/api/simulate":
+                return self.json({"ok": APP.simulate(data.get("lane", "mid"))})
+            self.send(404, b"{}")
+        except Exception as e:
+            traceback.print_exc()
+            self.json({"error": str(e)}, 500)
+
+
+class Server(ThreadingHTTPServer):
+    """Puerto exclusivo: si ya hay un LoL Auto abierto, no se puede abrir otro bot."""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def open_window(url):
+    candidates = [
+        shutil.which("msedge"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        shutil.which("chrome"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    ]
+    profile = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "LoLAutoChampSelect", "ventana")
+    for exe in candidates:
+        if exe and os.path.exists(exe):
+            subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880",
+                              f"--user-data-dir={profile}", "--no-first-run"])
+            return
+    webbrowser.open(url)
+
+
+def watchdog():
+    """Cierra el programa cuando cierras la ventana (deja de preguntar por el estado)."""
+    while True:
+        time.sleep(5)
+        if APP.last_poll and time.time() - APP.last_poll > 150:
+            L.log("Ventana cerrada. Adios.")
+            os._exit(0)
+
+
+def main():
+    global APP
+    url = f"http://127.0.0.1:{PORT}/"
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        # Ya hay uno abierto: solo abre la ventana.
+        open_window(url)
+        return
+    APP = App()
+    L.log("LoL Auto iniciado.")
+    threading.Thread(target=APP.loop, daemon=True).start()
+    threading.Thread(target=watchdog, daemon=True).start()
+    if "--no-window" not in sys.argv:
+        open_window(url)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

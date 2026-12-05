@@ -1,0 +1,693 @@
+"""
+LoL Auto Champ Select
+---------------------
+Habla con el cliente de League (LCU API local) y con las estadisticas de op.gg para:
+  - aceptar la partida automaticamente
+  - banear a los campeones MAS BANEADOS del parche (segun op.gg)
+  - elegir el mejor campeon para la partida segun tu linea y tu rival de linea:
+      * si uno de tus mains de esa linea (max 3 por linea) es bueno para esa partida, elige ese
+      * si no, elige el mejor campeon disponible para la partida
+  - ponerte las runas con mejor win rate para ese campeon contra tu rival
+  - hechizos: Flash siempre en D y el mejor segundo hechizo en F
+
+Solo usa la libreria estandar de Python. Edita config.json para cambiar tus mains.
+Uso:  python lol_auto.py            (modo normal)
+      python lol_auto.py --test     (comprueba conexion y datos, y sale)
+"""
+import base64
+import json
+import os
+import re
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+# Como .exe: config.json y registro.txt van junto al .exe
+if getattr(sys, "frozen", False):
+    HERE = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(HERE, "config.json")
+DEFAULT_LOCKFILES = [
+    r"C:\Riot Games\League of Legends\lockfile",
+    r"D:\Riot Games\League of Legends\lockfile",
+]
+FLASH = 4
+SPELL_NAMES = {1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite",
+               12: "Teleport", 13: "Clarity", 14: "Ignite", 21: "Barrier"}
+# Linea del cliente -> nombre en op.gg
+LCU_TO_OPGG = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
+OPGG = "https://lol-api-champion.op.gg/api/global/champions/ranked"
+
+
+LOG_PATH = os.path.join(HERE, "registro.txt")
+
+
+LOG_LINES = []     # ultimas lineas, para la interfaz: (id, texto)
+_log_id = [0]
+
+
+def log(msg):
+    line = time.strftime("[%H:%M:%S] ") + msg
+    _log_id[0] += 1
+    LOG_LINES.append((_log_id[0], line))
+    del LOG_LINES[:-300]
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError, AttributeError):
+        pass  # sin consola (pythonw)
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d ") + line + "\n")
+    except OSError:
+        pass
+
+
+def norm(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def to_id_list(raw):
+    """El cliente puede devolver una lista de ids o un objeto que la contiene."""
+    if isinstance(raw, dict):
+        raw = next((v for v in raw.values() if isinstance(v, list)), [])
+    out = []
+    for x in raw or []:
+        try:
+            out.append(int(x["id"] if isinstance(x, dict) else x))
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
+
+
+def smooth(win, play, k=150):
+    """Win rate suavizado: con pocas partidas se acerca a 50% (evita casualidades)."""
+    return (win + 0.5 * k) / (play + k)
+
+
+# ---------------------------------------------------------------- conexion LCU
+def find_credentials():
+    """Devuelve (port, password) leyendo el proceso del cliente o el lockfile."""
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "(Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\").CommandLine"],
+            capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+        port = re.search(r"--app-port=(\d+)", out)
+        token = re.search(r"--remoting-auth-token=([\w-]+)", out)
+        if port and token:
+            return port.group(1), token.group(1)
+    except Exception:
+        pass
+    for path in DEFAULT_LOCKFILES:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                parts = f.read().strip().split(":")
+            return parts[2], parts[3]
+    return None
+
+
+class LCU:
+    def __init__(self, port, password):
+        self.base = f"https://127.0.0.1:{port}"
+        auth = base64.b64encode(f"riot:{password}".encode()).decode()
+        self.headers = {"Authorization": f"Basic {auth}", "Accept": "application/json",
+                        "Content-Type": "application/json"}
+        # El cliente usa un certificado propio en localhost.
+        self.ctx = ssl.create_default_context()
+        self.ctx.check_hostname = False
+        self.ctx.verify_mode = ssl.CERT_NONE
+
+    def req(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        r = urllib.request.Request(self.base + path, data=data, method=method, headers=self.headers)
+        try:
+            with urllib.request.urlopen(r, context=self.ctx, timeout=10) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise RuntimeError(f"{method} {path} -> {e.code} {e.read()[:200]!r}")
+
+    def get(self, p): return self.req("GET", p)
+    def post(self, p, b=None): return self.req("POST", p, b)
+    def patch(self, p, b): return self.req("PATCH", p, b)
+    def delete(self, p): return self.req("DELETE", p)
+
+
+# ---------------------------------------------------------------- estadisticas online (op.gg)
+class Stats:
+    def __init__(self, tier):
+        self.tier = tier
+        self.cache = {}
+
+    def _get(self, path, ttl=3600, **params):
+        params["tier"] = self.tier
+        url = f"{OPGG}{path}?{urllib.parse.urlencode(params)}"
+        hit = self.cache.get(url)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        r = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            data = json.loads(resp.read()).get("data")
+        self.cache[url] = (time.time(), data)
+        return data
+
+    def all_champions(self):
+        return self._get("") or []
+
+    def most_banned(self):
+        champs = self.all_champions()
+        champs = sorted(champs, key=lambda c: (c.get("average_stats") or {}).get("ban_rate", 0), reverse=True)
+        return [(c["id"], c["average_stats"]["ban_rate"]) for c in champs if c.get("average_stats")]
+
+    def lane_table(self, opgg_pos):
+        """{champId: {'win_rate', 'play', 'role_rate'}} para una linea."""
+        out = {}
+        for c in self.all_champions():
+            for p in c.get("positions") or []:
+                if p["name"] == opgg_pos and p.get("stats"):
+                    out[c["id"]] = p["stats"]
+        return out
+
+    def counters(self, cid, opgg_pos):
+        """Lista de rivales: win = partidas ganadas por cid contra champion_id."""
+        try:
+            return self._get(f"/{cid}/{opgg_pos}/counters") or []
+        except urllib.error.HTTPError:
+            return []
+
+    def build(self, cid, opgg_pos, enemy=None):
+        params = {"target_champion": enemy} if enemy else {}
+        try:
+            return self._get(f"/{cid}/{opgg_pos}", ttl=1800, **params) or {}
+        except urllib.error.HTTPError:
+            return {}
+
+    def main_position(self, cid):
+        for c in self.all_champions():
+            if c["id"] == cid and c.get("positions"):
+                return max(c["positions"], key=lambda p: (p.get("stats") or {}).get("role_rate", 0))["name"]
+        return "MID"
+
+
+# ---------------------------------------------------------------- bot
+class AutoChampSelect:
+    def __init__(self, lcu, cfg):
+        self.lcu = lcu
+        self.cfg = cfg
+        self.stats = Stats(cfg.get("rango_estadisticas", "emerald_plus"))
+        self.champ_by_name = {}
+        self.champ_name = {}
+        self.reset()
+
+    def reset(self):
+        self.done_actions = set()
+        self.attempts = {}
+        self.failed_bans = set()
+        self.ban_rejects = {}
+        self.next_ban_try = 0
+        self.my_hover = None          # campeon que hoveramos nosotros
+        self.loadout_for = None       # (champId, linea, rival) al que ya pusimos runas
+        self.announced = False
+        self.last_reason = None
+        # Lo que muestra la interfaz de la seleccion actual
+        self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
+                     "reason": None, "vs": None, "allies": [], "enemies": [], "spells": None,
+                     "runes": None, "rune_source": None, "timer": None}
+
+    def load_champions(self):
+        data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
+        for c in data:
+            # Ignora ids especiales de modos de juego (p. ej. 60103) que repiten nombres.
+            if c["id"] <= 0 or c["id"] >= 10000:
+                continue
+            self.champ_name[c["id"]] = c["name"]
+            self.champ_by_name[norm(c["name"])] = c["id"]
+            self.champ_by_name[norm(c["alias"])] = c["id"]
+        log(f"{len(self.champ_name)} campeones cargados.")
+
+    def name(self, cid):
+        return self.champ_name.get(cid, str(cid))
+
+    def mains(self, opgg_pos=None):
+        """Tus mains (max 3) de esa linea. Sin linea (blind): los de todas las lineas."""
+        cfg = self.cfg.get("mains", {})
+        if isinstance(cfg, list):          # formato antiguo: una sola lista
+            names = cfg[:3]
+        elif opgg_pos:
+            names = (cfg.get(opgg_pos) or [])[:3]
+        else:
+            names = [n for lane in ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT") for n in (cfg.get(lane) or [])[:3]]
+        out = []
+        for n in names:
+            cid = self.champ_by_name.get(norm(n))
+            if cid and cid not in out:
+                out.append(cid)
+            elif not cid:
+                log(f"  (aviso) no reconozco el main '{n}' en config.json")
+        return out
+
+    # ---- fases
+    def tick(self):
+        phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
+        if phase == "ReadyCheck":
+            if self.cfg.get("auto_accept", True):
+                rc = self.lcu.get("/lol-matchmaking/v1/ready-check") or {}
+                if rc.get("playerResponse") == "None":
+                    time.sleep(self.cfg.get("accept_delay_seconds", 1))
+                    self.lcu.post("/lol-matchmaking/v1/ready-check/accept")
+                    log("Partida aceptada.")
+        elif phase == "ChampSelect":
+            self.champ_select()
+        else:
+            if self.done_actions or self.loadout_for:
+                log(f"Fase: {phase}. Listo para la siguiente partida.")
+            view = self.view
+            self.reset()
+            if phase in ("GameStart", "InProgress", "Reconnect"):
+                self.view = view  # la interfaz sigue mostrando tu campeon durante la partida
+
+    def champ_select(self):
+        s = self.lcu.get("/lol-champ-select/v1/session")
+        if not s:
+            return
+        cell = s["localPlayerCellId"]
+        me = next((p for p in s["myTeam"] if p["cellId"] == cell), None)
+        if not me:
+            return
+        pos = (me.get("assignedPosition") or "").upper()
+        opgg_pos = LCU_TO_OPGG.get(pos)
+        if not self.announced:
+            log(f"Seleccion de campeon. Tu linea: {pos or 'sin linea (blind)'}")
+            self.announced = True
+
+        actions = [a for group in s.get("actions", []) for a in group]
+        banned = set(s.get("bans", {}).get("myTeamBans", []) + s.get("bans", {}).get("theirTeamBans", []))
+        banned |= {a["championId"] for a in actions if a["type"] == "ban" and a["completed"]}
+        enemies = {p["championId"] for p in s.get("theirTeam", [])}
+        enemies |= {a["championId"] for a in actions
+                    if a["type"] == "pick" and a["completed"] and not a.get("isAllyAction", True)}
+        allies = {p["championId"] for p in s["myTeam"] if p["cellId"] != cell}
+        ally_intent = allies | {p.get("championPickIntent", 0) for p in s["myTeam"] if p["cellId"] != cell}
+        taken = allies | enemies | {a["championId"] for a in actions if a["type"] == "pick" and a["completed"]}
+        for st in (banned, enemies, allies, ally_intent, taken):
+            st.discard(0)
+
+        timer_phase = (s.get("timer") or {}).get("phase", "")
+        self.view.update(
+            lane=opgg_pos or "BLIND", timer=timer_phase,
+            allies=[{"id": p.get("championId") or p.get("championPickIntent") or 0,
+                     "me": p["cellId"] == cell, "lane": LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper())}
+                    for p in s["myTeam"]],
+            enemies=[p.get("championId") or 0 for p in s.get("theirTeam", [])],
+            bans=sorted(banned))
+        ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken,
+                   ally_intent=ally_intent, enemies=enemies)
+        my_actions = [a for a in actions if a["actorCellId"] == cell and not a["completed"]
+                      and a["id"] not in self.done_actions]
+        for a in my_actions:
+            # En PLANNING el cliente marca el ban "en curso" pero aun no deja banear.
+            if (a["type"] == "ban" and a["isInProgress"] and timer_phase != "PLANNING"
+                    and self.cfg.get("auto_ban", True)):
+                self.do_ban(a, ctx)
+            elif a["type"] == "pick" and self.cfg.get("auto_pick", True):
+                self.do_pick(a, me, ctx)
+
+        if me.get("championId"):
+            self.set_loadout(me["championId"], opgg_pos, enemies)
+
+    # ---- baneo
+    def retry_ok(self, action, what):
+        """Cuenta intentos; el cliente a veces ignora la orden justo al cambiar de fase."""
+        n = self.attempts.get(action["id"], 0) + 1
+        self.attempts[action["id"]] = n
+        if n > self.cfg.get("max_intentos", 15):
+            log(f"No pude {what} tras varios intentos. Hazlo tu a mano.")
+            self.done_actions.add(action["id"])
+            return False
+        if n > 1:
+            log(f"  reintentando {what} (intento {n})...")
+        return True
+
+    def do_ban(self, action, ctx):
+        if time.time() < self.next_ban_try:
+            return  # espera entre intentos
+        raw = self.lcu.get("/lol-champ-select/v1/bannable-champion-ids")
+        # Algunas colas siempre devuelven [-1] aqui; entonces no se filtra y el cliente confirma.
+        bannable = {c for c in to_id_list(raw) if c > 0}
+        if not self.retry_ok(action, "banear"):
+            return
+        first = self.attempts[action["id"]] == 1
+        if first:
+            time.sleep(self.cfg.get("ban_delay_seconds", 1.5))
+        protect = set(self.mains(ctx["opgg_pos"])) | ctx["ally_intent"] | ctx["banned"] | ctx["taken"]
+        try:
+            ranking = self.stats.most_banned()
+        except Exception as e:
+            log(f"No pude leer los mas baneados de internet ({e}).")
+            ranking = []
+        if first:
+            self.diagnose(action, raw, protect, ranking)
+        candidates = [(c, r) for c, r in ranking
+                      if (not bannable or c in bannable) and c not in protect and c not in self.failed_bans]
+        if not candidates:
+            log("No encontre a quien banear; banealo tu.")
+            self.done_actions.add(action["id"])
+            return
+        cid, rate = candidates[0]
+        if self.complete(action["id"], cid):
+            log(f"Baneado: {self.name(cid)} (el mas baneado disponible, {rate:.0%} de baneo)")
+            self.view.update(ban=cid, ban_rate=rate)
+            self.done_actions.add(action["id"])
+            return
+        # Solo se descarta al campeon si el cliente lo rechaza dos veces.
+        self.ban_rejects[cid] = self.ban_rejects.get(cid, 0) + 1
+        if self.ban_rejects[cid] >= 2:
+            self.failed_bans.add(cid)
+        self.next_ban_try = time.time() + self.cfg.get("ban_retry_seconds", 3)
+        log(f"  el cliente no acepto banear a {self.name(cid)}; reintento en "
+            f"{self.cfg.get('ban_retry_seconds', 3)} s.")
+
+    def diagnose(self, action, raw, protect, ranking):
+        """Guarda lo que mando el cliente al banear, para poder depurar."""
+        try:
+            info = {
+                "accion": action,
+                "baneables_tipo": type(raw).__name__,
+                "baneables_muestra": raw[:15] if isinstance(raw, list) else raw,
+                "protegidos": sorted(protect),
+                "ranking_top10": ranking[:10],
+                "sesion": self.lcu.get("/lol-champ-select/v1/session"),
+            }
+            with open(os.path.join(HERE, "diagnostico.json"), "w", encoding="utf-8") as f:
+                json.dump(info, f, indent=1, default=str)
+        except Exception as e:
+            log(f"  (no pude guardar diagnostico: {e})")
+
+    # ---- seleccion
+    def enemy_laner(self, opgg_pos, enemies):
+        """El rival que mas probablemente va a tu linea (por su % de juego en esa linea)."""
+        if not opgg_pos or not enemies:
+            return None
+        table = self.stats.lane_table(opgg_pos)
+        best = max(enemies, key=lambda e: (table.get(e) or {}).get("role_rate", 0))
+        return best if (table.get(best) or {}).get("role_rate", 0) >= 0.10 else None
+
+    def choose(self, ctx, pickable):
+        """Devuelve (campeon, motivo)."""
+        opgg_pos = ctx["opgg_pos"]
+        unavailable = ctx["banned"] | ctx["taken"]
+        mains = [m for m in self.mains(opgg_pos) if m in pickable and m not in unavailable]
+        if not opgg_pos:  # blind / sin linea: primer main disponible
+            if mains:
+                return mains[0], "tu main (partida sin lineas)"
+            # Sin mains: el mejor campeon del momento (win rate general del parche).
+            best = []
+            for c in self.stats.all_champions():
+                st = c.get("average_stats") or {}
+                cid = c["id"]
+                if (cid in pickable and cid not in unavailable
+                        and st.get("play", 0) >= self.cfg.get("min_partidas", 1000)):
+                    best.append((smooth(st["win_rate"] * st["play"], st["play"]), cid))
+            if best:
+                sc, cid = max(best)
+                return cid, f"mejor campeon del momento, {sc:.1%} de victorias (partida sin lineas)"
+            return None, "sin linea y sin datos"
+
+        table = self.stats.lane_table(opgg_pos)
+        min_role = self.cfg.get("min_role_rate", 0.15)
+        min_play = self.cfg.get("min_partidas", 1000)
+        scores = {cid: smooth(st["win_rate"] * st["play"], st["play"])
+                  for cid, st in table.items()
+                  if st.get("play", 0) >= min_play and st.get("role_rate", 0) >= min_role}
+        vs = self.enemy_laner(opgg_pos, ctx["enemies"])
+        if vs:
+            # counters del rival: win = partidas que gano EL RIVAL contra cada campeon
+            for row in self.stats.counters(vs, opgg_pos):
+                cid, play = row["champion_id"], row["play"]
+                if cid in scores or cid in mains:
+                    scores[cid] = smooth(play - row["win"], play)
+        vs_txt = f" contra {self.name(vs)}" if vs else ""
+
+        good = self.cfg.get("main_winrate_minimo", 0.49)
+        main_scores = [(scores[m], m) for m in mains if m in scores]
+        if main_scores:
+            sc, m = max(main_scores)
+            if sc >= good:
+                return m, f"tu main, {sc:.1%} de victorias{vs_txt}"
+        # Para elegir fuera de tus mains, solo campeones que de verdad se juegan en esa linea
+        # (evita picks raros como Karthus ADC aunque tengan buen win rate).
+        meta_role = self.cfg.get("rol_principal_minimo", 0.5)
+        candidates = [(sc, c) for c, sc in scores.items()
+                      if c in pickable and c not in unavailable
+                      and table.get(c, {}).get("role_rate", 0) >= meta_role]
+        if not candidates:
+            return (mains[0], "tu main (sin datos)") if mains else (None, "sin candidatos")
+        sc, best = max(candidates)
+        why = "tus mains no son buenos aqui; " if mains else ""
+        return best, f"{why}mejor opcion, {sc:.1%} de victorias{vs_txt}"
+
+    def do_pick(self, action, me, ctx):
+        unavailable = ctx["banned"] | ctx["taken"]
+        # Si tu mismo hovereaste otro campeon a mano, se respeta tu eleccion.
+        intent = me.get("championPickIntent") or action.get("championId") or 0
+        if intent and self.my_hover and intent != self.my_hover and intent not in unavailable:
+            choice, why = intent, "elegido por ti"
+        else:
+            pickable = set(to_id_list(self.lcu.get("/lol-champ-select/v1/pickable-champion-ids")))
+            try:
+                choice, why = self.choose(ctx, pickable)
+            except Exception as e:
+                log(f"No pude leer estadisticas ({e}); uso tus mains.")
+                mains = [m for m in self.mains(ctx["opgg_pos"]) if m in pickable and m not in unavailable]
+                choice, why = (mains[0], "tu main") if mains else (None, "sin datos")
+        if not choice:
+            if action["isInProgress"]:
+                log(f"No pude decidir campeon ({why}). Elige tu a mano.")
+                self.done_actions.add(action["id"])
+            return
+
+        path = f"/lol-champ-select/v1/session/actions/{action['id']}"
+        if not action["isInProgress"]:
+            # Fase de planeacion: solo hover (se re-evalua cuando llegue tu turno).
+            if self.my_hover != choice and intent in (0, self.my_hover):
+                self.lcu.patch(path, {"championId": choice})
+                self.my_hover = choice
+                self.view.update(hover=choice, reason=why)
+                log(f"Hover: {self.name(choice)} ({why})")
+            return
+
+        if not self.retry_ok(action, "elegir campeon"):
+            return
+        if self.attempts[action["id"]] == 1:
+            time.sleep(self.cfg.get("pick_delay_seconds", 2))
+        if self.cfg.get("lock_in", True):
+            if not self.complete(action["id"], choice):
+                return  # se reintenta en el siguiente segundo
+            log(f"Elegido y bloqueado: {self.name(choice)} ({why})")
+        else:
+            self.lcu.patch(path, {"championId": choice})
+            log(f"Seleccionado (sin bloquear): {self.name(choice)} ({why})")
+        self.my_hover = choice
+        self.view.update(pick=choice, hover=choice, reason=why)
+        self.done_actions.add(action["id"])
+
+    def action_done(self, action_id):
+        s = self.lcu.get("/lol-champ-select/v1/session") or {}
+        for group in s.get("actions", []):
+            for a in group:
+                if a["id"] == action_id:
+                    return a.get("completed", False)
+        return False
+
+    def complete(self, action_id, cid):
+        """Selecciona y confirma (ban o pick). Devuelve True solo si el cliente lo confirmo."""
+        path = f"/lol-champ-select/v1/session/actions/{action_id}"
+        for attempt in (
+            lambda: self.lcu.patch(path, {"championId": cid, "completed": True}),
+            lambda: (self.lcu.patch(path, {"championId": cid}), self.lcu.post(path + "/complete")),
+        ):
+            try:
+                attempt()
+            except RuntimeError as e:
+                log(f"  el cliente rechazo la orden: {e}")
+            time.sleep(0.4)
+            if self.action_done(action_id):
+                return True
+        return False
+
+    # ---- runas y hechizos (se actualizan si el rival de linea aparece despues)
+    def set_loadout(self, cid, opgg_pos, enemies):
+        opgg_pos = opgg_pos or self.stats.main_position(cid)
+        try:
+            vs = self.enemy_laner(opgg_pos, enemies)
+        except Exception:
+            vs = None
+        key = (cid, opgg_pos, vs)
+        self.view.update(vs=vs, pick=self.view.get("pick") or cid)
+        if self.loadout_for == key:
+            return
+        self.loadout_for = key
+        try:
+            build = self.stats.build(cid, opgg_pos, vs)
+        except Exception as e:
+            log(f"No pude leer runas de internet ({e}); uso las recomendadas por Riot.")
+            build = {}
+        if self.cfg.get("auto_spells", True):
+            try:
+                self.set_spells(build, opgg_pos)
+            except Exception as e:
+                log(f"No pude poner hechizos: {e}")
+        if self.cfg.get("auto_runes", True):
+            try:
+                self.set_runes(cid, opgg_pos, vs, build)
+            except Exception as e:
+                log(f"No pude poner runas: {e}")
+
+    def set_spells(self, build, opgg_pos):
+        second = None
+        for row in build.get("summoner_spells") or []:
+            others = [s for s in row["ids"] if s != FLASH]
+            if FLASH in row["ids"] and others:
+                second = others[0]
+                break
+        if not second:
+            second = {"JUNGLE": 11, "TOP": 12, "ADC": 7}.get(opgg_pos, 14)
+        if opgg_pos == "JUNGLE":
+            second = 11  # sin Smite no se puede jugar jungla
+        self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"spell1Id": FLASH, "spell2Id": second})
+        self.view["spells"] = [FLASH, second]
+        log(f"Hechizos: D = Flash, F = {SPELL_NAMES.get(second, second)}")
+
+    def best_rune_page(self, build):
+        rows = build.get("runes") or []
+        total = sum(r["play"] for r in rows) or 1
+        # Solo paginas usadas en al menos 8% de las partidas (evita casualidades).
+        rows = [r for r in rows if r["play"] >= max(50, 0.08 * total)]
+        if not rows:
+            return None
+        r = max(rows, key=lambda r: smooth(r["win"], r["play"], k=300))
+        perks = r["primary_rune_ids"] + r["secondary_rune_ids"] + r["stat_mod_ids"]
+        if len(perks) != 9:
+            return None
+        return {"primaryStyleId": r["primary_page_id"], "subStyleId": r["secondary_page_id"],
+                "selectedPerkIds": perks, "wr": r["win"] / r["play"]}
+
+    def riot_recommended(self, cid, opgg_pos):
+        lcu_pos = {v: k for k, v in LCU_TO_OPGG.items()}.get(opgg_pos, "none").lower()
+        pages = self.lcu.get(f"/lol-perks/v1/recommended-pages/champion/{cid}/position/{lcu_pos}/map/11") or []
+        if not pages:
+            return None
+        p = pages[0]
+        return {"primaryStyleId": p["primaryPerkStyleId"], "subStyleId": p["secondaryPerkStyleId"],
+                "selectedPerkIds": [x["id"] for x in p["perks"]]}
+
+    def set_runes(self, cid, opgg_pos, vs, build):
+        page = self.best_rune_page(build)
+        source = (f"mejor win rate {page['wr']:.1%}" + (f" vs {self.name(vs)}" if vs else "")) if page else None
+        if not page:
+            page = self.riot_recommended(cid, opgg_pos)
+            source = "recomendadas por Riot"
+        if not page:
+            log("No encontre runas para este campeon.")
+            return
+        page.pop("wr", None)
+        page.update(name=f"AUTO {self.name(cid)}"[:25], current=True)
+
+        pages = self.lcu.get("/lol-perks/v1/pages") or []
+        editable = [p for p in pages if p.get("isDeletable", p.get("isEditable"))]
+        # Borra la pagina AUTO anterior; si no hay espacio, borra la pagina actual editable.
+        for p in editable:
+            if p["name"].startswith("AUTO"):
+                self.lcu.delete(f"/lol-perks/v1/pages/{p['id']}")
+                editable.remove(p)
+                break
+        owned = (self.lcu.get("/lol-perks/v1/inventory") or {}).get("ownedPageCount", 2)
+        if len(editable) >= owned and editable:
+            victim = next((p for p in editable if p.get("current")), editable[0])
+            self.lcu.delete(f"/lol-perks/v1/pages/{victim['id']}")
+        self.lcu.post("/lol-perks/v1/pages", page)
+        self.view.update(runes={"primary": page["primaryStyleId"], "sub": page["subStyleId"],
+                                "perks": page["selectedPerkIds"]}, rune_source=source)
+        log(f"Runas puestas para {self.name(cid)} ({source}).")
+
+
+# ---------------------------------------------------------------- main
+def connect():
+    while True:
+        creds = find_credentials()
+        if creds:
+            lcu = LCU(*creds)
+            try:
+                lcu.get("/lol-summoner/v1/current-summoner")
+                return lcu
+            except Exception:
+                pass
+        log("Esperando a que abras el cliente de League...")
+        time.sleep(5)
+
+
+def self_test(bot):
+    lcu, st = bot.lcu, bot.stats
+    log(f"Fase actual: {lcu.get('/lol-gameflow/v1/gameflow-phase')}")
+    top_bans = [f"{bot.name(c)} {r:.0%}" for c, r in st.most_banned()[:5]]
+    log("Mas baneados ahora: " + ", ".join(top_bans))
+    owned = lcu.get("/lol-champions/v1/owned-champions-minimal") or []
+    pickable = {c["id"] for c in owned} or set(bot.champ_name)
+    log(f"Campeones que tienes: {len(pickable)}")
+    for pos in ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]:
+        ctx = dict(pos=pos, opgg_pos=LCU_TO_OPGG[pos], banned=set(), taken=set(),
+                   ally_intent=set(), enemies=set())
+        cid, why = bot.choose(ctx, pickable)
+        log(f"  {pos:8} -> {bot.name(cid)} ({why})")
+    ctx = dict(pos="MIDDLE", opgg_pos="MID", banned=set(), taken=set(), ally_intent=set(), enemies={238})
+    cid, why = bot.choose(ctx, pickable)
+    log(f"  MIDDLE vs Zed -> {bot.name(cid)} ({why})")
+    page = bot.best_rune_page(st.build(cid, "MID", 238))
+    log(f"  Runas para {bot.name(cid)} vs Zed: {page['selectedPerkIds'] if page else 'NO DISPONIBLE'}")
+
+
+def main():
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        cfg = json.load(f)
+    lcu = connect()
+    me = lcu.get("/lol-summoner/v1/current-summoner") or {}
+    log(f"Conectado al cliente como {me.get('gameName') or me.get('displayName', '?')}.")
+    bot = AutoChampSelect(lcu, cfg)
+    bot.load_champions()
+    for lane in ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT"):
+        log(f"Mains {lane:7}: " + (", ".join(bot.name(m) for m in bot.mains(lane)) or "(ninguno)"))
+
+    if "--test" in sys.argv:
+        self_test(bot)
+        return
+
+    log("Listo. Busca partida y juega; yo me encargo del resto. (Ctrl+C para salir)")
+    while True:
+        try:
+            bot.tick()
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            if isinstance(e, urllib.error.URLError) and "127.0.0.1" not in str(getattr(e, "reason", "")) \
+                    and "refused" not in str(e).lower():
+                log(f"Error de red: {e}")
+            else:
+                log("Se perdio la conexion con el cliente. Reconectando...")
+                bot.lcu = lcu = connect()
+        except Exception as e:
+            log(f"Error: {e}")
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        log("Adios.")

@@ -1,4 +1,6 @@
-# LoL Auto Champ Select
+# LoL Auto Champ Select (Made with AI)
+
+> 🤖 Este proyecto fue hecho con inteligencia artificial (Claude, de Anthropic): el código, la interfaz y el icono.
 
 Asistente para la selección de campeón de **League of Legends**. Lo dejas abierto, buscas partida y juegas: el programa se encarga del resto.
 

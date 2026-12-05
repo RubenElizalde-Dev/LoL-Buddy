@@ -41,6 +41,7 @@ DEFAULT_CONFIG = {
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {},
+    "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -171,6 +172,9 @@ class App:
             if "evitar" in changes:
                 self.cfg["evitar"] = {str(k): [str(e) for e in v][:10]
                                       for k, v in (changes["evitar"] or {}).items() if v}
+            if "flash_tecla" in changes:
+                self.cfg["flash_tecla"] = {lane: ("F" if str((changes["flash_tecla"] or {}).get(lane, "D")).upper() == "F" else "D")
+                                           for lane in LANES}
             if "rango_estadisticas" in changes and self.bot:
                 self.bot.stats = L.Stats(self.cfg["rango_estadisticas"])
             self.cfg["activo"] = self.running

@@ -13,7 +13,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
   - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).
   - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
-- **Hechizos**: Flash siempre en **D** y el mejor segundo hechizo en **F** (Castigo en jungla).
+- **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
 - **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, con rivales al azar de cada línea.
 
@@ -39,6 +39,7 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `mains` | Hasta 3 campeones por línea (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`) en orden de preferencia |
 | `main_winrate_minimo` | Win rate mínimo para usar un main (por defecto 49%) |
 | `rol_principal_minimo` | Evita picks raros: el campeón debe jugarse en esa línea al menos este % |
+| `flash_tecla` | Tecla de Flash por línea: `"D"` o `"F"` (ej. `{"TOP": "F", "MID": "D", ...}`) |
 | `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |

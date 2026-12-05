@@ -591,9 +591,12 @@ class AutoChampSelect:
             second = {"JUNGLE": 11, "TOP": 12, "ADC": 7}.get(opgg_pos, 14)
         if opgg_pos == "JUNGLE":
             second = 11  # sin Smite no se puede jugar jungla
-        self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"spell1Id": FLASH, "spell2Id": second})
-        self.view["spells"] = [FLASH, second]
-        log(f"Hechizos: D = Flash, F = {SPELL_NAMES.get(second, second)}")
+        # Flash en D o en F segun lo que elegiste para cada linea (por defecto D)
+        key = str((self.cfg.get("flash_tecla") or {}).get(opgg_pos or "", "D")).upper()
+        d, f = (second, FLASH) if key == "F" else (FLASH, second)
+        self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"spell1Id": d, "spell2Id": f})
+        self.view["spells"] = [d, f]
+        log(f"Hechizos: D = {SPELL_NAMES.get(d, d)}, F = {SPELL_NAMES.get(f, f)}")
 
     def best_rune_page(self, build):
         rows = build.get("runes") or []

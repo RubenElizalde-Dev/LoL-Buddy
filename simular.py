@@ -7,6 +7,7 @@ Uso:  python simular.py               (prueba en las 5 lineas)
       python simular.py mid           (solo una linea: top, jungle, mid, adc, support)
 """
 import json
+import random
 import re
 import sys
 
@@ -15,16 +16,30 @@ import lol_auto as L
 POS_ALIASES = {"top": "top", "jungle": "jungle", "jg": "jungle", "mid": "middle", "middle": "middle",
                "adc": "bottom", "bot": "bottom", "bottom": "bottom", "support": "utility",
                "sup": "utility", "utility": "utility"}
-# Rival de linea de ejemplo por linea (+ suplentes por si lo baneamos)
-ENEMIES = {"top": [122, 24, 86], "jungle": [64, 121, 76], "middle": [134, 238, 7],
-           "bottom": [222, 51, 81], "utility": [412, 89, 53]}
+LANES = ["top", "jungle", "middle", "bottom", "utility"]
+# Por si op.gg no responde: rivales de ejemplo por linea
+ENEMIES = {"top": [122, 24, 86, 516, 266], "jungle": [64, 121, 76, 254, 141], "middle": [134, 238, 7, 103, 61],
+           "bottom": [222, 51, 81, 145, 21], "utility": [412, 89, 53, 117, 497]}
+
+
+def lane_pool(stats, lane):
+    """Campeones que de verdad se juegan en esa linea (op.gg), para elegir al azar."""
+    try:
+        table = stats.lane_table(L.LCU_TO_OPGG[lane.upper()])
+        pool = [c for c, s in table.items() if s.get("role_rate", 0) >= 0.5 and s.get("play", 0) >= 500]
+        if len(pool) >= 5:
+            return pool
+    except Exception:
+        pass
+    return list(ENEMIES[lane])
 
 
 class FakeLCU:
     """Responde como el cliente durante una seleccion de campeon inventada."""
 
-    def __init__(self, real, position):
+    def __init__(self, real, position, stats=None):
         self.real = real
+        self.stats = stats
         self.pos = position
         self.step = 0
         self.accepted = False
@@ -35,6 +50,7 @@ class FakeLCU:
         self.rune_page = None
         self.enemy_ids = []
         self.ignored_bans = 0
+        self.ally_pick = random.choice([157, 238, 64, 236, 412, 86, 103, 117, 89, 254])
         all_ids = [c["id"] for c in real.get("/lol-game-data/assets/v1/champion-summary.json") or []]
         self.all_ids = [i for i in all_ids if 0 < i < 10000]
 
@@ -50,9 +66,14 @@ class FakeLCU:
             self.step = 2                       # empieza la fase de baneos
         elif self.step == 2 and self.ban["completed"]:
             self.step = 3                       # enemigos eligen, te toca
-            lanes = ["top", "jungle", "middle", "bottom", "utility"]
-            self.enemy_ids = [next(c for c in ENEMIES[l] if c != self.ban["championId"]) for l in lanes]
-            rival = self.enemy_ids[lanes.index(self.pos)]
+            stats = self.stats or L.Stats("emerald_plus")
+            used = {self.ban["championId"], self.ally_pick}
+            self.enemy_ids = []
+            for l in LANES:                     # un campeon al azar de cada linea
+                c = random.choice([c for c in lane_pool(stats, l) if c not in used])
+                used.add(c)
+                self.enemy_ids.append(c)
+            rival = self.enemy_ids[LANES.index(self.pos)]
             print(f"\n   >> El equipo enemigo eligio. Tu rival de linea es {self.name(rival)}.\n")
         elif self.step == 3 and self.pick["completed"]:
             self.step = 4
@@ -71,9 +92,9 @@ class FakeLCU:
         me["championPickIntent"] = self.pick["championId"]
         if self.pick["completed"]:
             me["championId"] = self.pick["championId"]
-        # un aliado tiene seleccionado a Yasuo (el bot no deberia banearlo)
+        # un aliado ya tiene a alguien seleccionado (el bot no deberia banearlo)
         ally = next(p for p in my_team if p["cellId"] != ME)
-        ally["championPickIntent"] = 157
+        ally["championPickIntent"] = self.ally_pick
         their = [{"cellId": 5 + i, "championId": (self.enemy_ids[i] if self.enemy_ids else 0)} for i in range(5)]
         ban_act = dict(self.ban, type="ban", actorCellId=ME, isAllyAction=True,
                        isInProgress=self.step in (1, 2) and not self.ban["completed"])
@@ -135,6 +156,7 @@ def simulate(real, cfg, position, perk_names):
     print("=" * 60)
     fake = FakeLCU(real, position)
     bot = L.AutoChampSelect(fake, cfg)
+    fake.stats = bot.stats
     bot.load_champions()
     fake.names = bot.champ_name
     for _ in range(25):

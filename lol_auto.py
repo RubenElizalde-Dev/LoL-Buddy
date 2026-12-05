@@ -367,13 +367,25 @@ class AutoChampSelect:
             self.diagnose(action, raw, protect, ranking)
         candidates = [(c, r) for c, r in ranking
                       if (not bannable or c in bannable) and c not in protect and c not in self.failed_bans]
+        # Primero el mas baneado de TU linea (posibles rivales); si no hay linea, el mas baneado general.
+        where = "disponible"
+        if ctx["opgg_pos"]:
+            try:
+                lane = self.stats.lane_table(ctx["opgg_pos"])
+                min_role = self.cfg.get("ban_rol_minimo", 0.3)   # que de verdad se juegue en tu linea
+                in_lane = [(c, r) for c, r in candidates if (lane.get(c) or {}).get("role_rate", 0) >= min_role]
+                if in_lane:
+                    candidates = in_lane
+                    where = "de tu linea"
+            except Exception as e:
+                log(f"No pude leer los campeones de tu linea ({e}); baneo el mas baneado general.")
         if not candidates:
             log("No encontre a quien banear; banealo tu.")
             self.done_actions.add(action["id"])
             return
         cid, rate = candidates[0]
         if self.complete(action["id"], cid):
-            log(f"Baneado: {self.name(cid)} (el mas baneado disponible, {rate:.0%} de baneo)")
+            log(f"Baneado: {self.name(cid)} (el mas baneado {where}, {rate:.0%} de baneo)")
             self.view.update(ban=cid, ban_rate=rate)
             self.done_actions.add(action["id"])
             return

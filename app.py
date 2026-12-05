@@ -195,6 +195,7 @@ class App:
                            ban_retry_seconds=0)
                 fake = simular.FakeLCU(self.lcu, lane)
                 bot = L.AutoChampSelect(fake, cfg)
+                fake.stats = bot.stats
                 bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
                 fake.names = bot.champ_name
                 self.sim_bot = bot

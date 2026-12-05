@@ -48,6 +48,7 @@ class FakeLCU:
         self.ban = {"id": 1, "championId": 0, "completed": False}
         self.spells = None
         self.rune_page = None
+        self.item_sets = None
         self.enemy_ids = []
         self.ignored_bans = 0
         self.ally_ids = {}                      # linea -> campeon de cada aliado (al azar de su linea)
@@ -152,6 +153,11 @@ class FakeLCU:
             if method == "POST":
                 self.rune_page = body
             return [] if method == "GET" else None
+        if path.startswith("/lol-item-sets/"):
+            if method == "PUT":
+                self.item_sets = body
+                return None
+            return {"accountId": 0, "itemSets": [], "timestamp": 0}
         if path == "/lol-perks/v1/inventory":
             return {"ownedPageCount": 2}
         if method != "GET":

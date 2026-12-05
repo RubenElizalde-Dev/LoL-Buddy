@@ -37,7 +37,7 @@ ICON_PATH = os.path.join(RES, "icono.ico")
 DEFAULT_CONFIG = {
     "mains": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "auto_accept": True, "auto_ban": True, "auto_pick": True, "lock_in": True,
-    "auto_runes": True, "auto_spells": True, "main_winrate_minimo": 0.49,
+    "auto_runes": True, "auto_spells": True, "auto_items": True, "main_winrate_minimo": 0.49,
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {},
@@ -47,7 +47,7 @@ PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
-    "auto_runes": bool, "auto_spells": bool, "main_winrate_minimo": float,
+    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
 }
@@ -109,6 +109,8 @@ class App:
             "perks": {p["id"]: {"name": p["name"], "icon": p["iconPath"]} for p in perks},
             "styles": {s["id"]: {"name": s["name"], "icon": s["iconPath"]} for s in styles},
             "spells": {s["id"]: {"name": s["name"], "icon": s["iconPath"]} for s in spells},
+            "items": {i["id"]: {"name": i["name"], "icon": i["iconPath"]}
+                      for i in (self.lcu.get("/lol-game-data/assets/v1/items.json") or [])},
         }
 
     def loop(self):

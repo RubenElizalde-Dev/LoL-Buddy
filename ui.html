@@ -257,6 +257,13 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .rng output{font:600 13px "Segoe UI";color:var(--gold-hi)}
 input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--gold) var(--p,50%),#1b2436 var(--p,50%));outline:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--gold-hi);border:3px solid var(--gold-lo);box-shadow:0 0 10px rgba(200,170,110,.6);cursor:pointer}
+.iblocks{display:flex;flex-wrap:wrap;gap:18px 26px;margin-top:4px}
+.iblock small{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;max-width:340px}
+.iblock .row{display:flex;gap:6px}
+.item{width:42px;height:42px;border-radius:6px;overflow:hidden;border:1px solid var(--line2);background:#0b1220}
+.item img{width:100%;height:100%;display:block}
+.iblock.counter .item{border-color:rgba(232,64,87,.6);box-shadow:0 0 10px rgba(232,64,87,.25)}
+.inote{font-size:12px;color:var(--muted);margin-top:12px}
 .seg{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;flex:none}
 .seg button{width:40px;padding:7px 0;font:600 13px "Segoe UI";color:var(--muted);background:#0b1220;transition:.2s}
 .seg button+button{border-left:1px solid var(--line2)}
@@ -387,6 +394,12 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
       </div>
     </div>
 
+    <div class="card pad" style="margin-top:18px">
+      <h3>Objetos (set en la tienda del juego)</h3>
+      <div class="iblocks" id="items"><div style="color:var(--muted);font-size:13px">Se ponen al elegir campeon y se ajustan al equipo enemigo.</div></div>
+      <div class="inote" id="itemsNote"></div>
+    </div>
+
     <div class="live" style="margin-top:18px">
       <div class="card pad">
         <h3>Equipos</h3>
@@ -495,6 +508,7 @@ const TOGGLES = [
   {k:"auto_pick", n:"Elegir campeon", s:"Tu main o el mejor para la partida"},
   {k:"lock_in", n:"Bloquear campeon", s:"Si lo apagas, solo lo selecciona"},
   {k:"auto_runes", n:"Runas", s:"Las de mejor win rate contra tu rival"},
+  {k:"auto_items", n:"Objetos", s:"Set en la tienda segun tu campeon y el equipo enemigo"},
   {k:"auto_spells", n:"Hechizos", s:"Flash donde elijas (D o F) y el mejor en la otra"},
 ];
 
@@ -606,6 +620,18 @@ function renderLive(st){
     $("#rKey").classList.add("ph"); setHTML($("#rKey"), "");
     setHTML($("#rCols"), `<div class="rrow" style="color:var(--muted);font-size:13px">Se ponen al elegir campeon.</div>`);
     $("#rSrc").textContent = "";
+  }
+
+  // objetos
+  const it = inCS ? v.items : null;
+  if(it && S.static?.items){
+    const I = id => S.static.items[id] || {};
+    setHTML($("#items"), it.map(b=>`<div class="iblock ${b.t.startsWith("Contra")?"counter":""}"><small>${b.t}</small><div class="row">${
+      b.ids.map(id=>`<div class="item" title="${I(id).name||id}"><img src="${asset(I(id).icon)}"></div>`).join("")}</div></div>`).join(""));
+    $("#itemsNote").textContent = v.items_note || "";
+  } else {
+    setHTML($("#items"), `<div style="color:var(--muted);font-size:13px">Se ponen al elegir campeon y se ajustan al equipo enemigo.</div>`);
+    $("#itemsNote").textContent = "";
   }
 
   // equipos

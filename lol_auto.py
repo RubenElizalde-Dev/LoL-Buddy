@@ -37,6 +37,19 @@ DEFAULT_LOCKFILES = [
     r"D:\Riot Games\League of Legends\lockfile",
 ]
 FLASH = 4
+# Campeones con mucha curacion (para comprar anticuracion)
+HEALERS = {16, 350, 266, 8, 517, 36, 19, 9, 50, 233, 267, 37, 147, 235, 420, 2, 57, 154, 106, 48, 75,
+           39, 114, 360, 902, 427, 141, 234, 200, 887, 82, 223}
+ANTIHEAL = {3165, 3033, 3123, 3075, 3916, 3011, 6609, 3076}
+# Si el campeon no suele comprar un objeto defensivo, uno razonable segun su clase
+COUNTER_FALLBACK = {
+    "mage": {"heal": 3165, "mr": 3102, "armor": 3157},
+    "marksman": {"heal": 3033, "mr": 3139, "armor": 3026},
+    "assassin": {"heal": 6609, "mr": 3156, "armor": 3026},
+    "fighter": {"heal": 6609, "mr": 3156, "armor": 6333},
+    "tank": {"heal": 3075, "mr": 4401, "armor": 3075},
+    "support": {"heal": 3916, "mr": 3222, "armor": 3190},
+}
 SPELL_NAMES = {1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite",
                12: "Teleport", 13: "Clarity", 14: "Ignite", 21: "Barrier"}
 # Linea del cliente -> nombre en op.gg
@@ -216,12 +229,14 @@ class AutoChampSelect:
         self.next_ban_try = 0
         self.my_hover = None          # campeon que hoveramos nosotros
         self.loadout_for = None       # (champId, linea, rival) al que ya pusimos runas
+        self.items_for = None         # (champId, enemigos) para el que ya pusimos objetos
         self.announced = False
         self.last_reason = None
         # Lo que muestra la interfaz de la seleccion actual
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
                      "reason": None, "vs": None, "allies": [], "enemies": [], "spells": None,
-                     "runes": None, "rune_source": None, "timer": None}
+                     "runes": None, "rune_source": None, "timer": None,
+                     "items": None, "items_note": None}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -332,6 +347,8 @@ class AutoChampSelect:
 
         if me.get("championId"):
             self.set_loadout(me["championId"], opgg_pos, enemies)
+            if self.cfg.get("auto_items", True):
+                self.update_items(me["championId"], opgg_pos, enemies)
 
     # ---- baneo
     def retry_ok(self, action, what):
@@ -579,6 +596,135 @@ class AutoChampSelect:
                 self.set_runes(cid, opgg_pos, vs, build)
             except Exception as e:
                 log(f"No pude poner runas: {e}")
+
+    # ---- objetos (set de objetos en la tienda del juego, segun tu campeon y el equipo enemigo)
+    def champ_info(self, cid):
+        cache = self.__dict__.setdefault("_champ_info", {})
+        if cid not in cache:
+            try:
+                d = self.lcu.get(f"/lol-game-data/assets/v1/champions/{cid}.json") or {}
+            except Exception:
+                d = {}
+            cache[cid] = {"dmg": (d.get("tacticalInfo") or {}).get("damageType", ""),
+                          "roles": d.get("roles") or []}
+        return cache[cid]
+
+    def item_data(self):
+        if not getattr(self, "_items", None):
+            items = self.lcu.get("/lol-game-data/assets/v1/items.json") or []
+            self._items = {i["id"]: i for i in items if i.get("inStore", True) is not False}
+        return self._items
+
+    def update_items(self, cid, opgg_pos, enemies):
+        key = (cid, frozenset(enemies))
+        if getattr(self, "items_for", None) == key:
+            return
+        self.items_for = key
+        try:
+            self.set_items(cid, opgg_pos, enemies)
+        except Exception as e:
+            log(f"No pude poner el set de objetos: {e}")
+
+    def set_items(self, cid, opgg_pos, enemies):
+        opgg_pos = opgg_pos or self.stats.main_position(cid)
+        try:
+            vs = self.enemy_laner(opgg_pos, enemies)
+        except Exception:
+            vs = None
+        build = self.stats.build(cid, opgg_pos, vs) or {}
+        items = self.item_data()
+        ok = lambda i: i in items
+
+        def ranked(rows, by_win=False):
+            rows = [r for r in rows or [] if r.get("ids") and all(ok(i) for i in r["ids"])]
+            if not rows:
+                return []
+            top = max(r.get("play", 0) for r in rows)
+            rows = [r for r in rows if r.get("play", 0) >= top * (0.3 if by_win else 0.1)]
+            key = (lambda r: smooth(r.get("win", 0), r.get("play", 0), 30)) if by_win else (lambda r: r.get("play", 0))
+            return sorted(rows, key=key, reverse=True)
+
+        # Como es el equipo enemigo
+        ap = ad = 0.0
+        healers = []
+        for e in enemies:
+            dmg = self.champ_info(e)["dmg"]
+            if dmg == "kMagic": ap += 1
+            elif dmg == "kPhysical": ad += 1
+            elif dmg == "kMixed": ap += .5; ad += .5
+            if e in HEALERS:
+                healers.append(e)
+        heavy_ap, heavy_ad = ap >= 3, ad >= 3.5
+
+        me = self.champ_info(cid)
+        role = next((r for r in me["roles"] if r in COUNTER_FALLBACK), "fighter")
+        if me["dmg"] == "kMagic" and role in ("fighter", "assassin"):
+            role = "mage"
+        full = lambda i: ok(i) and items[i].get("priceTotal", 0) >= 2000 and "Boots" not in (items[i].get("categories") or [])
+        pool = []   # objetos completos que la gente de verdad compra con este campeon
+        for k in ("core_items", "last_items", "mythic_items"):
+            for r in build.get(k) or []:
+                pool += [i for i in r.get("ids", []) if full(i) and i not in pool]
+
+        start = ranked(build.get("starter_items"))
+        # Nucleo: solo objetos completos (sin Sello Oscuro, Lagrima, etc.)
+        core = ranked([r for r in build.get("core_items") or [] if r.get("ids") and all(full(i) for i in r["ids"])],
+                      by_win=True) or ranked(build.get("core_items"), by_win=True)
+        boots_rows = ranked(build.get("boots"))
+        boots = [r["ids"][0] for r in boots_rows]
+        boot = None
+        if boots:
+            boot = boots[0]
+            if heavy_ap and 3111 in boots: boot = 3111
+            elif heavy_ad and 3047 in boots: boot = 3047
+        core_ids = list(core[0]["ids"]) if core else []
+
+        used = set(core_ids) | {boot}
+        counter, why = [], []
+        def pick_counter(cands, fallback, label):
+            for i in cands + [fallback]:
+                if i and ok(i) and i not in used:
+                    counter.append(i); used.add(i); why.append(label); return
+        cats = lambda i: set(items[i].get("categories") or [])
+        if healers:
+            pick_counter([i for i in pool if i in ANTIHEAL], COUNTER_FALLBACK[role]["heal"],
+                         "anticuracion (" + ", ".join(self.name(h) for h in healers[:3]) + ")")
+        if heavy_ap:
+            pick_counter([i for i in pool if "SpellBlock" in cats(i) and "Boots" not in cats(i)],
+                         COUNTER_FALLBACK[role]["mr"], f"resistencia magica ({ap:g} AP)")
+        if heavy_ad:
+            pick_counter([i for i in pool if "Armor" in cats(i) and "Boots" not in cats(i)],
+                         COUNTER_FALLBACK[role]["armor"], f"armadura ({ad:g} AD)")
+
+        others = [i for i in pool if i not in used][:6]
+        blocks = []
+        if start: blocks.append(("Inicio", list(start[0]["ids"]) + ([2055] if ok(2055) else [])))
+        main = core_ids[:1] + ([boot] if boot else []) + core_ids[1:]
+        if main: blocks.append(("Nucleo" + (f" (vs {self.name(vs)})" if vs else ""), main))
+        if counter: blocks.append(("Contra su equipo: " + ", ".join(why), counter))
+        if others: blocks.append(("Otros buenos", others))
+        if not blocks:
+            log("No encontre objetos para este campeon.")
+            return
+
+        title = f"LoL Auto - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
+        new = {"title": title, "uid": f"lolauto-{cid}", "associatedChampions": [cid], "associatedMaps": [11],
+               "map": "any", "mode": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
+               "preferredItemSlots": [],
+               "blocks": [{"type": t, "items": [{"id": str(i), "count": 1} for i in ids]} for t, ids in blocks]}
+        summ = self.lcu.get("/lol-summoner/v1/current-summoner") or {}
+        sid = summ.get("summonerId")
+        path = f"/lol-item-sets/v1/item-sets/{sid}/sets"
+        cur = self.lcu.get(path) or {}
+        sets = [s for s in cur.get("itemSets") or [] if not str(s.get("uid", "")).startswith("lolauto")]
+        self.lcu.req("PUT", path, {"accountId": cur.get("accountId") or summ.get("accountId"),
+                                   "itemSets": [new] + sets, "timestamp": int(time.time() * 1000)})
+        self.view["items"] = [{"t": t, "ids": ids} for t, ids in blocks]
+        self.view["items_note"] = f"Enemigos: {ap:g} AP · {ad:g} AD" + (
+            f" · curan: {', '.join(self.name(h) for h in healers)}" if healers else "")
+        names = lambda ids: ", ".join(items[i]["name"] for i in ids)
+        log(f"Objetos para {self.name(cid)}: {names(main)}"
+            + (f" | contra su equipo: {names(counter)}" if counter else ""))
 
     def set_spells(self, build, opgg_pos):
         second = None

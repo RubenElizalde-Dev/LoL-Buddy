@@ -17,9 +17,14 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 
 ## Cómo usarlo
 
-1. Descarga `LoL Auto.exe` desde la sección **Releases** de este repositorio.
-2. Ponlo en una carpeta (ahí se guardarán `config.json` con tus mains y `registro.txt`).
-3. Abre el cliente de League y haz doble clic en `LoL Auto.exe`.
+**Solo necesitas el `.exe`** (no hace falta instalar Python ni nada más).
+
+1. Descarga `LoL.Auto.exe` desde la sección **Releases** de este repositorio.
+2. Ponlo en una carpeta (ahí se crearán `config.json` con tus mains y `registro.txt`).
+3. Haz doble clic. Al arrancar comprueba lo que necesita:
+   - **Microsoft Edge** (para la ventana; viene con Windows). Si falta, te pregunta y lo instala.
+   - **League of Legends**. Si no está instalado, te pregunta tu servidor (LAN, LAS, NA, EUW...) y lo instala con el instalador oficial de Riot.
+4. Abre el cliente de League e inicia sesión: LoL Auto se conecta solo.
 
 La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
 
@@ -56,6 +61,7 @@ compilar.bat               # genera LoL Auto.exe (necesita: pip install pyinstal
 | `ui.html` | La interfaz |
 | `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
 | `simular.py` | Selección de campeón simulada para probar |
+| `preflight.py` | Comprobaciones al arrancar (Edge, League) e instalación con winget |
 | `config.json` | Tus mains y ajustes |
 | `icono.ico` | Icono |
 

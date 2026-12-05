@@ -26,6 +26,7 @@ if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
 import lol_auto as L
+import preflight
 import simular
 
 HERE = L.HERE
@@ -41,7 +42,7 @@ DEFAULT_CONFIG = {
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True,
 }
-PORT = 47821
+PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
@@ -70,6 +71,7 @@ class App:
         self.sim_running = False
         self.last_poll = None
         self.lock = threading.Lock()
+        self.setup = preflight.LeagueSetup()
 
     # ------------------------------------------------------------ conexion y bucle
     def try_connect(self):
@@ -151,6 +153,7 @@ class App:
             "simulation": bool(self.sim_bot),
             "sim_running": self.sim_running,
             "view": shown.view if shown else None,
+            "setup": self.setup.state(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
         }
 
@@ -315,6 +318,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/running":
                 APP.set_running(data.get("running"))
                 return self.json({"ok": True})
+            if self.path == "/api/league_install":
+                return self.json({"ok": APP.setup.install(str(data.get("region", "")))})
+            if self.path == "/api/league_dismiss":
+                APP.setup.dismissed = True
+                return self.json({"ok": True})
             if self.path == "/api/simulate":
                 return self.json({"ok": APP.simulate(data.get("lane", "mid"))})
             self.send(404, b"{}")
@@ -335,19 +343,12 @@ class Server(ThreadingHTTPServer):
 
 
 def open_window(url):
-    candidates = [
-        shutil.which("msedge"),
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        shutil.which("chrome"),
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    ]
+    exe = preflight.find_browser()
     profile = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "LoLAutoChampSelect", "ventana")
-    for exe in candidates:
-        if exe and os.path.exists(exe):
-            subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880",
-                              f"--user-data-dir={profile}", "--no-first-run"])
-            return
+    if exe:
+        subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880",
+                          f"--user-data-dir={profile}", "--no-first-run"])
+        return
     webbrowser.open(url)
 
 
@@ -374,6 +375,7 @@ def main():
     threading.Thread(target=APP.loop, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     if "--no-window" not in sys.argv:
+        preflight.ensure_browser()  # si falta Edge, pregunta e instala
         open_window(url)
     server.serve_forever()
 

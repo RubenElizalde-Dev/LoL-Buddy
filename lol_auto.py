@@ -255,6 +255,15 @@ class AutoChampSelect:
                 log(f"  (aviso) no reconozco el main '{n}' en config.json")
         return out
 
+    def avoided(self, main_id, enemy_id):
+        """True si marcaste que no quieres jugar ese main contra ese rival."""
+        if not enemy_id:
+            return False
+        for main_name, enemies in (self.cfg.get("evitar") or {}).items():
+            if self.champ_by_name.get(norm(main_name)) == main_id:
+                return any(self.champ_by_name.get(norm(e)) == enemy_id for e in enemies)
+        return False
+
     # ---- fases
     def tick(self):
         phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
@@ -436,6 +445,13 @@ class AutoChampSelect:
                 if cid in scores or cid in mains:
                     scores[cid] = smooth(play - row["win"], play)
         vs_txt = f" contra {self.name(vs)}" if vs else ""
+        skipped = [m for m in mains if self.avoided(m, vs)]
+        if skipped:
+            mains = [m for m in mains if m not in skipped]
+            key = (tuple(skipped), vs)
+            if key not in self.__dict__.setdefault("_avoid_logged", set()):
+                self._avoid_logged.add(key)  # se avisa una vez, no cada segundo
+                log(f"  No elijo a {', '.join(self.name(m) for m in skipped)}{vs_txt} (lo marcaste para evitar).")
 
         good = self.cfg.get("main_winrate_minimo", 0.49)
         main_scores = [(scores[m], m) for m in mains if m in scores]

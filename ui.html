@@ -212,6 +212,15 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .mslot:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.4)}
 .mslot:hover .ci{opacity:1;transform:scale(1.05)}
 .mslot:hover .x{opacity:1}
+.mslot .avl{position:absolute;left:10px;top:8px;z-index:2;display:flex;gap:4px}
+.avc{width:22px;height:22px;border-radius:5px;overflow:hidden;border:1px solid var(--red);position:relative;box-shadow:0 0 8px rgba(232,64,87,.5)}
+.avc img{width:100%;height:100%}
+.avc::after{content:"";position:absolute;left:-20%;right:-20%;top:50%;height:2px;background:var(--red);transform:rotate(-45deg)}
+.avc:hover{transform:scale(1.15)}
+.mslot .avb{position:absolute;right:8px;bottom:8px;z-index:2;font-size:10px;letter-spacing:.08em;padding:3px 7px;border-radius:5px;
+  background:rgba(5,8,15,.8);border:1px solid rgba(232,64,87,.5);color:#ffb3bf;opacity:0;transition:.2s}
+.mslot:hover .avb{opacity:1}
+.mslot .avb:hover{background:rgba(232,64,87,.25)}
 .mslot.empty{border-style:dashed;border-color:rgba(200,170,110,.3);background:rgba(255,255,255,.015);display:grid;place-items:center;color:var(--gold)}
 .mslot.empty::after{display:none}
 .mslot.empty span{font-size:28px;line-height:1;opacity:.7}
@@ -396,7 +405,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 
   <!-- ======== MAINS ======== -->
   <section class="page" id="p-mains">
-    <div class="head"><div><h1 class="goldtxt">Tus mains</h1><p>Hasta 3 por linea, en orden de preferencia. Haz clic en un hueco para anadir; pasa el raton para quitar.</p></div></div>
+    <div class="head"><div><h1 class="goldtxt">Tus mains</h1><p>Hasta 3 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).</p></div></div>
     <div class="lanes" id="lanes"></div>
     <p class="note">Si uno de tus mains tiene al menos <b id="noteWr">49%</b> de victorias en esa partida, lo elijo. Si no, elijo el mejor campeon para la partida. Lineas vacias = siempre el mejor del momento.</p>
   </section>
@@ -428,7 +437,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 
 <div class="modal" id="modal">
   <div class="card picker">
-    <div class="top"><input id="search" placeholder="Buscar campeon..." autocomplete="off"><button class="btn" id="closeModal">Cerrar</button></div>
+    <div class="top"><b id="pickTitle" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap"></b><input id="search" placeholder="Buscar campeon..." autocomplete="off"><button class="btn" id="closeModal">Cerrar</button></div>
     <div class="grid" id="grid"></div>
   </div>
 </div>
@@ -660,19 +669,28 @@ function renderSide(st){
 }
 
 /* ---------- mains ---------- */
+function champByName(){ const m={}; Object.values(S.champ).forEach(c=>{ m[norm(c.alias||"")]=c; m[norm(c.name)]=c; }); return m; }
+function avoidKey(c){ // clave en cfg.evitar que corresponde a este campeon
+  const by = champByName();
+  return Object.keys(S.cfg.evitar||{}).find(k => by[norm(k)]?.id === c?.id);
+}
 function renderMains(){
   if(!S.cfg) return;
-  const mains = S.cfg.mains || {};
-  const byName = {}; Object.values(S.champ).forEach(c=>{ byName[norm(c.alias||"")] = c; byName[norm(c.name)] = c; });
+  const mains = S.cfg.mains || {}, by = champByName();
   $("#lanes").innerHTML = LANES.map(l=>{
     const list = (mains[l.k]||[]).slice(0,3);
     const slots = [0,1,2].map(i=>{
       const n = list[i];
       if(!n) return i===list.length ? `<button class="mslot empty" data-add="${l.k}"><div><span>+</span><small>Anadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
-      const c = byName[norm(n)];
-      return `<button class="mslot" data-del="${l.k}" data-i="${i}" title="Quitar ${n}">
+      const c = by[norm(n)];
+      const av = ((S.cfg.evitar||{})[avoidKey(c)] || []).map(e=>by[norm(e)]).filter(Boolean);
+      const avHtml = av.map(e=>`<button class="avc" data-unavoid="${n}" data-e="${e.name.replace(/"/g,'&quot;')}" title="Quitar ${e.name} (vuelve a permitir ${c?c.name:n} contra ${e.name})"><img src="${asset(e.icon)}"></button>`).join("");
+      return `<div class="mslot">
         <div class="ci" style="background-image:url('${c?`/splash/${c.id}`:""}')"></div>
-        <div class="lab"><i>#${i+1}</i><b>${c?c.name:n}</b></div><div class="x">✕</div></button>`;
+        <div class="avl">${avHtml}</div>
+        <div class="lab"><i>#${i+1}</i><b>${c?c.name:n}</b></div>
+        <button class="x" data-del="${l.k}" data-i="${i}" title="Quitar ${n} de tus mains">✕</button>
+        <button class="avb" data-avoid="${n}" title="Rivales contra los que NO quieres jugar ${c?c.name:n}">⛔ Evitar</button></div>`;
     }).join("");
     return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 3 mains" : "Sin mains: el mejor del momento"}</small></div></div><div class="mslots">${slots}</div></div>`;
   }).join("");
@@ -680,19 +698,37 @@ function renderMains(){
 }
 $("#lanes").onclick = async e => {
   const add = e.target.closest("[data-add]"), del = e.target.closest("[data-del]");
-  if(add){ openPicker(add.dataset.add); }
-  if(del){
+  const avoid = e.target.closest("[data-avoid]"), unavoid = e.target.closest("[data-unavoid]");
+  if(add){ openPicker({mode:"main", lane:add.dataset.add}); }
+  else if(del){
     const lane = del.dataset.del, i = +del.dataset.i;
     const mains = structuredClone(S.cfg.mains || {}); const name = mains[lane][i];
     mains[lane].splice(i,1); await saveCfg({mains}); toast(`${name} quitado de ${LANES.find(l=>l.k===lane).n}`);
   }
+  else if(avoid){ openPicker({mode:"avoid", main:avoid.dataset.avoid}); }
+  else if(unavoid){
+    const ev = structuredClone(S.cfg.evitar || {}), c = champByName()[norm(unavoid.dataset.unavoid)];
+    const k = avoidKey(c) || unavoid.dataset.unavoid;
+    ev[k] = (ev[k]||[]).filter(x => norm(x) !== norm(unavoid.dataset.e));
+    if(!ev[k].length) delete ev[k];
+    await saveCfg({evitar: ev}); toast(`${unavoid.dataset.e} quitado de evitar`);
+  }
 };
-function openPicker(lane){
-  S.editLane = lane; $("#search").value = ""; renderGrid(); $("#modal").classList.add("on"); setTimeout(()=>$("#search").focus(),50);
+function openPicker(p){
+  S.pick = p; $("#search").value = "";
+  const c = p.mode==="avoid" ? champByName()[norm(p.main)] : null;
+  $("#pickTitle").textContent = p.mode==="avoid" ? `No jugar ${c?c.name:p.main} contra...` : `Anadir main a ${LANES.find(l=>l.k===p.lane).n}`;
+  renderGrid(); $("#modal").classList.add("on"); setTimeout(()=>$("#search").focus(),50);
+}
+function pickTaken(){
+  const p = S.pick, by = champByName();
+  if(p.mode==="main") return new Set((S.cfg.mains[p.lane]||[]).map(n=>by[norm(n)]?.id));
+  const c = by[norm(p.main)];
+  return new Set([c?.id, ...((S.cfg.evitar||{})[avoidKey(c)]||[]).map(n=>by[norm(n)]?.id)]);
 }
 function renderGrid(){
-  const q = norm($("#search").value), taken = new Set((S.cfg.mains[S.editLane]||[]).map(norm));
-  const list = Object.values(S.champ).filter(c=>!taken.has(norm(c.name)) && !taken.has(norm(c.alias||"")) &&
+  const q = norm($("#search").value), taken = pickTaken();
+  const list = Object.values(S.champ).filter(c=>!taken.has(c.id) &&
     (norm(c.name).includes(q) || norm(c.alias||"").includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
   $("#grid").innerHTML = list.map(c=>`<button class="gc" data-n="${c.name.replace(/"/g,'&quot;')}"><img loading="lazy" src="${asset(c.icon)}"><span>${c.name}</span></button>`).join("")
     || `<p style="color:var(--muted)">Ningun campeon coincide.</p>`;
@@ -703,9 +739,16 @@ $("#closeModal").onclick = () => $("#modal").classList.remove("on");
 $("#modal").onclick = e => { if(e.target.id==="modal") $("#modal").classList.remove("on"); };
 $("#grid").onclick = async e => {
   const b = e.target.closest(".gc"); if(!b) return;
-  const mains = structuredClone(S.cfg.mains || {}); mains[S.editLane] = (mains[S.editLane]||[]).concat(b.dataset.n).slice(0,3);
-  $("#modal").classList.remove("on");
-  await saveCfg({mains}); toast(`${b.dataset.n} anadido a ${LANES.find(l=>l.k===S.editLane).n}`);
+  const p = S.pick; $("#modal").classList.remove("on");
+  if(p.mode==="main"){
+    const mains = structuredClone(S.cfg.mains || {}); mains[p.lane] = (mains[p.lane]||[]).concat(b.dataset.n).slice(0,3);
+    await saveCfg({mains}); toast(`${b.dataset.n} anadido a ${LANES.find(l=>l.k===p.lane).n}`);
+  } else {
+    const ev = structuredClone(S.cfg.evitar || {}), c = champByName()[norm(p.main)];
+    const k = avoidKey(c) || p.main;
+    ev[k] = (ev[k]||[]).concat(b.dataset.n);
+    await saveCfg({evitar: ev}); toast(`No elegire ${c?c.name:p.main} contra ${b.dataset.n}`);
+  }
 };
 
 /* ---------- ajustes ---------- */

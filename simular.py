@@ -50,7 +50,7 @@ class FakeLCU:
         self.rune_page = None
         self.enemy_ids = []
         self.ignored_bans = 0
-        self.ally_pick = random.choice([157, 238, 64, 236, 412, 86, 103, 117, 89, 254])
+        self.ally_ids = {}                      # linea -> campeon de cada aliado (al azar de su linea)
         all_ids = [c["id"] for c in real.get("/lol-game-data/assets/v1/champion-summary.json") or []]
         self.all_ids = [i for i in all_ids if 0 < i < 10000]
 
@@ -64,10 +64,11 @@ class FakeLCU:
             self.step = 1
         elif self.step == 1:
             self.step = 2                       # empieza la fase de baneos
+            self.pick_allies()
         elif self.step == 2 and self.ban["completed"]:
             self.step = 3                       # enemigos eligen, te toca
             stats = self.stats or L.Stats("emerald_plus")
-            used = {self.ban["championId"], self.ally_pick}
+            used = {self.ban["championId"], *self.ally_ids.values()}
             self.enemy_ids = []
             for l in LANES:                     # un campeon al azar de cada linea
                 c = random.choice([c for c in lane_pool(stats, l) if c not in used])
@@ -79,6 +80,15 @@ class FakeLCU:
             self.step = 4
         elif self.step == 4:
             self.step = 5
+
+    def pick_allies(self):
+        stats = self.stats or L.Stats("emerald_plus")
+        used = set()
+        for l in LANES:
+            if l != self.pos:
+                c = random.choice([c for c in lane_pool(stats, l) if c not in used])
+                used.add(c)
+                self.ally_ids[l] = c
 
     def name(self, cid):
         return self.names.get(cid, cid)
@@ -92,9 +102,13 @@ class FakeLCU:
         me["championPickIntent"] = self.pick["championId"]
         if self.pick["completed"]:
             me["championId"] = self.pick["championId"]
-        # un aliado ya tiene a alguien seleccionado (el bot no deberia banearlo)
-        ally = next(p for p in my_team if p["cellId"] != ME)
-        ally["championPickIntent"] = self.ally_pick
+        # los aliados muestran su campeon (el bot no deberia banearlos) y lo bloquean cuando eligen los enemigos
+        for p in my_team:
+            c = self.ally_ids.get(p["assignedPosition"], 0)
+            if p["cellId"] != ME and c:
+                p["championPickIntent"] = c
+                if self.step >= 3:
+                    p["championId"] = c
         their = [{"cellId": 5 + i, "championId": (self.enemy_ids[i] if self.enemy_ids else 0)} for i in range(5)]
         ban_act = dict(self.ban, type="ban", actorCellId=ME, isAllyAction=True,
                        isInProgress=self.step in (1, 2) and not self.ban["completed"])

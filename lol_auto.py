@@ -219,6 +219,7 @@ class AutoChampSelect:
         self.stats = Stats(cfg.get("rango_estadisticas", "emerald_plus"))
         self.champ_by_name = {}
         self.champ_name = {}
+        self.game_seen = None         # partida (gameId) que ya leimos estando en juego
         self.reset()
 
     def reset(self):
@@ -298,6 +299,50 @@ class AutoChampSelect:
             self.reset()
             if phase in ("GameStart", "InProgress", "Reconnect"):
                 self.view = view  # la interfaz sigue mostrando tu campeon durante la partida
+                try:
+                    self.from_game()
+                except Exception as e:
+                    log(f"No pude leer la partida en curso: {e}")
+
+    def from_game(self):
+        """Si abres el programa (o se reconecta) con la partida ya empezada: lee los equipos de la
+        partida, muestra tu campeon y tu rival y pone el set de objetos contra ese equipo."""
+        gd = (self.lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}
+        gid = gd.get("gameId")
+        if not gid or self.game_seen == gid:
+            return
+        puuid = (self.lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+        t1, t2 = gd.get("teamOne") or [], gd.get("teamTwo") or []
+        mine, theirs = (t1, t2) if any(p.get("puuid") == puuid for p in t1) else (t2, t1)
+        me = next((p for p in mine if p.get("puuid") == puuid), None)
+        cid = (me or {}).get("championId") or next(
+            (p.get("championId") for p in gd.get("playerChampionSelections") or [] if p.get("puuid") == puuid), 0)
+        if not me or not cid:
+            return  # aun no hay datos; se reintenta en el siguiente segundo
+        self.game_seen = gid
+        opgg_pos = LCU_TO_OPGG.get((me.get("selectedPosition") or "").upper())
+        enemies = {p.get("championId") for p in theirs if p.get("championId", 0) > 0}
+        v = self.view
+        same = v.get("pick") == cid and v.get("items") and set(v.get("enemies") or []) - {0} == enemies
+        if same:
+            return  # ya lo hicimos durante la seleccion de campeon
+        log(f"Partida en curso: juegas {self.name(cid)} contra "
+            f"{', '.join(self.name(e) for e in enemies) or 'equipo desconocido'}.")
+        pos_for_stats = opgg_pos or self.stats.main_position(cid)
+        try:
+            vs = self.enemy_laner(pos_for_stats, enemies)
+        except Exception:
+            vs = None
+        v.update(lane=opgg_pos or "BLIND", pick=cid, hover=cid, vs=vs,
+                 reason=v.get("reason") if v.get("pick") == cid else "ya estabas en partida",
+                 allies=[{"id": p.get("championId") or 0, "me": p is me,
+                          "lane": LCU_TO_OPGG.get((p.get("selectedPosition") or "").upper())} for p in mine],
+                 enemies=[p.get("championId") or 0 for p in theirs])
+        if self.cfg.get("auto_items", True):
+            try:
+                self.set_items(cid, opgg_pos, enemies)
+            except Exception as e:
+                log(f"No pude poner el set de objetos: {e}")
 
     def champ_select(self):
         s = self.lcu.get("/lol-champ-select/v1/session")

@@ -13,7 +13,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
   - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).
   - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
-- **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets.
+- **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Auto con la partida ya empezada, lee los equipos de la partida y lo pone igual.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
 - **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, con rivales al azar de cada línea.

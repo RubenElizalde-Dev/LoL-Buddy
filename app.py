@@ -289,7 +289,8 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, code, body=b"", ctype="application/json", headers=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        cache = "max-age=86400" if ctype.startswith("image/") else "no-store"
+        # el icono nunca se guarda en cache (si cambia, la ventana y la barra de tareas lo ven al momento)
+        cache = "max-age=86400" if ctype.startswith("image/") and ctype != "image/x-icon" else "no-store"
         self.send_header("Cache-Control", cache)
         for k, v in (headers or {}).items():
             self.send_header(k, v)

@@ -26,8 +26,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# Como .exe: config.json y registro.txt van junto al .exe
-if getattr(sys, "frozen", False):
+MAC = sys.platform == "darwin"
+# Como .exe: config.json y registro.txt van junto al .exe.
+# En Mac van en ~/Library/Application Support (dentro de la .app se perderian al actualizar).
+if getattr(sys, "frozen", False) and MAC:
+    HERE = os.path.expanduser("~/Library/Application Support/LoL Buddy")
+    os.makedirs(HERE, exist_ok=True)
+elif getattr(sys, "frozen", False):
     HERE = os.path.dirname(os.path.abspath(sys.executable))
 else:
     HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +40,9 @@ CONFIG_PATH = os.path.join(HERE, "config.json")
 DEFAULT_LOCKFILES = [
     r"C:\Riot Games\League of Legends\lockfile",
     r"D:\Riot Games\League of Legends\lockfile",
+] if not MAC else [
+    "/Applications/League of Legends.app/Contents/LoL/lockfile",
+    os.path.expanduser("~/Applications/League of Legends.app/Contents/LoL/lockfile"),
 ]
 FLASH = 4
 # Campeones con mucha curacion (para comprar anticuracion)
@@ -107,12 +115,17 @@ def smooth(win, play, k=150):
 def find_credentials():
     """Devuelve (port, password) leyendo el proceso del cliente o el lockfile."""
     try:
+        if MAC:
+            cmd = ["ps", "-A", "-ww", "-o", "command"]
+        else:
+            cmd = ["powershell", "-NoProfile", "-Command",
+                   "(Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\").CommandLine"]
         out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "(Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\").CommandLine"],
-            capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+            cmd, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
+        if MAC:
+            out = "\n".join(l for l in out.splitlines() if "LeagueClientUx" in l)
         port = re.search(r"--app-port=(\d+)", out)
         token = re.search(r"--remoting-auth-token=([\w-]+)", out)
         if port and token:

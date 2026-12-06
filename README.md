@@ -35,6 +35,15 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 
 La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
 
+### En Mac (Apple Silicon: M1, M2, M3...)
+
+1. Descarga `LoL-Buddy-mac.zip` desde **Releases** y ábrelo: sale **LoL Buddy.app**.
+2. Arrástrala a **Aplicaciones**.
+3. La primera vez macOS dice que no puede verificarla (no está firmada por Apple): **clic derecho → Abrir → Abrir**. En macOS 15 o más nuevo, si no aparece la opción: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**. Solo se hace una vez.
+4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
+
+La ventana usa Google Chrome o Microsoft Edge si los tienes (si no, Safari). LoL Buddy no sale en el Dock: corre de fondo y se cierra solo un par de minutos después de cerrar su ventana. Tus mains y ajustes se guardan en `~/Library/Application Support/LoL Buddy`. Las actualizaciones funcionan igual que en Windows.
+
 ## Configuración
 
 Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o editando `config.json`:
@@ -61,7 +70,10 @@ python lol_auto.py         # versión solo consola
 python lol_auto.py --test  # comprueba conexión y datos
 python simular.py mid      # simulación en consola
 compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinstaller)
+bash compilar_mac.sh       # en una Mac: genera LoL Buddy.app (necesita: pip install pyinstaller pillow)
 ```
+
+Al publicar una versión, GitHub Actions compila la de Mac solo y sube `LoL-Buddy-mac.zip` a esa versión (`.github/workflows/mac.yml`).
 
 ## Archivos
 
@@ -72,7 +84,8 @@ compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinsta
 | `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
 | `simular.py` | Selección de campeón simulada para probar |
 | `updater.py` | Busca versiones nuevas en GitHub Releases y las instala al pulsar Actualizar |
-| `preflight.py` | Comprobaciones al arrancar (Edge, League) e instalación con winget |
+| `preflight.py` | Comprobaciones al arrancar (navegador, League) e instalación con winget en Windows |
+| `compilar.bat` / `compilar_mac.sh` | Compilan la versión de Windows / Mac |
 | `config.json` | Tus mains y ajustes |
 | `icono.ico` | Icono |
 

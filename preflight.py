@@ -9,8 +9,11 @@ import glob
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import webbrowser
+
+MAC = sys.platform == "darwin"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
@@ -28,19 +31,44 @@ EDGE_DOWNLOAD_PAGE = "https://www.microsoft.com/edge/download"
 
 
 # ------------------------------------------------------------ dialogos de Windows
+def _osascript_dialog(title, text, buttons, icon):
+    esc = lambda t: t.replace("\\", "\\\\").replace('"', '\\"')
+    btns = ", ".join(f'"{esc(b)}"' for b in buttons)
+    script = (f'display dialog "{esc(text)}" with title "{esc(title)}" buttons {{{btns}}} '
+              f'default button "{esc(buttons[-1])}" with icon {icon}')
+    try:
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        return r.returncode == 0 and buttons[-1] in r.stdout
+    except OSError:
+        return False
+
+
 def ask(title, text):
-    """Pregunta Si/No con un cuadro de Windows. Devuelve True si responde Si."""
+    """Pregunta Si/No con un cuadro de Windows (o de Mac). Devuelve True si responde Si."""
+    if MAC:
+        return _osascript_dialog(title, text, ["No", "Sí"], "note")
     MB_YESNO, MB_ICONQUESTION, MB_TOPMOST = 0x4, 0x20, 0x40000
     return ctypes.windll.user32.MessageBoxW(0, text, title, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST) == 6
 
 
 def info(title, text, error=False):
+    if MAC:
+        _osascript_dialog(title, text, ["OK"], "stop" if error else "note")
+        return
     MB_OK, MB_ICONINFO, MB_ICONERROR, MB_TOPMOST = 0x0, 0x40, 0x10, 0x40000
     ctypes.windll.user32.MessageBoxW(0, text, title, MB_OK | (MB_ICONERROR if error else MB_ICONINFO) | MB_TOPMOST)
 
 
 # ------------------------------------------------------------ deteccion
 def find_browser():
+    if MAC:
+        apps = ["Google Chrome.app/Contents/MacOS/Google Chrome",
+                "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                "Brave Browser.app/Contents/MacOS/Brave Browser",
+                "Chromium.app/Contents/MacOS/Chromium"]
+        candidates = [os.path.join(d, a) for a in apps
+                      for d in ("/Applications", os.path.expanduser("~/Applications"))]
+        return next((c for c in candidates if os.path.exists(c)), None)
     candidates = [
         shutil.which("msedge"),
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -56,6 +84,11 @@ def find_browser():
 def league_installed():
     if os.environ.get("LOLAUTO_SIMULAR_SIN_LEAGUE"):  # solo para probar la interfaz
         return False
+    if MAC:
+        return any(os.path.isdir(p) for p in (
+            "/Applications/League of Legends.app",
+            os.path.expanduser("~/Applications/League of Legends.app"),
+            "/Users/Shared/Riot Games/Metadata/league_of_legends.live"))
     if os.path.isdir(r"C:\ProgramData\Riot Games\Metadata\league_of_legends.live"):
         return True
     for drive in "CDEFG":
@@ -71,7 +104,7 @@ def league_installed():
 
 
 def winget_available():
-    return bool(shutil.which("winget"))
+    return not MAC and bool(shutil.which("winget"))
 
 
 def winget_install(package_id, visible=True):
@@ -96,6 +129,8 @@ def ensure_browser():
     """Si no hay navegador para la ventana, ofrece instalar Microsoft Edge."""
     if find_browser():
         return True
+    if MAC:  # en Mac se usa el navegador predeterminado (Safari) si no hay Chrome ni Edge
+        return False
     if not ask("LoL Buddy - Falta un componente",
                "LoL Buddy usa Microsoft Edge para mostrar su ventana y no lo encuentro en tu PC.\n\n"
                "¿Quieres instalarlo ahora? (paquete oficial de Microsoft, unos minutos)"):

@@ -12,3 +12,6 @@ __pycache__/
 build/
 dist/
 *.spec
+dist-mac/
+build-mac/
+LoL-Buddy-mac.zip

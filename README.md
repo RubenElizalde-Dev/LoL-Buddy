@@ -35,9 +35,12 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 
 La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
 
-### En Mac (Apple Silicon: M1, M2, M3...)
+### En Mac
 
-1. Descarga `LoL-Buddy-mac.zip` desde **Releases** y ábrelo: sale **LoL Buddy.app**.
+1. Descarga desde **Releases** el `.zip` de tu Mac y ábrelo: sale **LoL Buddy.app**.
+   - **Chip Apple** (M1, M2, M3, M4...): `LoL-Buddy-mac-apple.zip`
+   - **Intel**: `LoL-Buddy-mac-intel.zip`
+   - ¿No sabes cuál tienes? Menú  → **Acerca de esta Mac**: si dice *Chip Apple M…* es chip Apple; si dice *Procesador Intel…* es Intel.
 2. Arrástrala a **Aplicaciones**.
 3. La primera vez macOS dice que no puede verificarla (no está firmada por Apple): **clic derecho → Abrir → Abrir**. En macOS 15 o más nuevo, si no aparece la opción: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**. Solo se hace una vez.
 4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
@@ -73,7 +76,7 @@ compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinsta
 bash compilar_mac.sh       # en una Mac: genera LoL Buddy.app (necesita: pip install pyinstaller pillow)
 ```
 
-Al publicar una versión, GitHub Actions compila la de Mac solo y sube `LoL-Buddy-mac.zip` a esa versión (`.github/workflows/mac.yml`).
+Al publicar una versión, GitHub Actions compila la de Mac solo (en una Mac con chip Apple y en una Intel) y sube `LoL-Buddy-mac-apple.zip` y `LoL-Buddy-mac-intel.zip` a esa versión (`.github/workflows/mac.yml`).
 
 ## Archivos
 

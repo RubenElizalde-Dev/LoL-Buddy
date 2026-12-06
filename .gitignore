@@ -14,4 +14,4 @@ dist/
 *.spec
 dist-mac/
 build-mac/
-LoL-Buddy-mac.zip
+LoL-Buddy-mac*.zip

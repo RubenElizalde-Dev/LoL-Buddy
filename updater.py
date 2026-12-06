@@ -5,6 +5,7 @@ lo cambia por el actual y reinicia el programa (solo cuando el usuario pulsa Act
 import ctypes
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -18,7 +19,8 @@ API = f"https://api.github.com/repos/{REPO}/releases/latest"
 HEADERS = {"User-Agent": "LoLAuto-updater", "Accept": "application/vnd.github+json"}
 FROZEN = getattr(sys, "frozen", False)
 MAC = sys.platform == "darwin"
-MAC_ASSET = "LoL-Buddy-mac.zip"   # lo sube GitHub Actions (.github/workflows/mac.yml)
+# los sube GitHub Actions (.github/workflows/mac.yml): uno para chip Apple y otro para Intel
+MAC_ASSET = "LoL-Buddy-mac-apple.zip" if platform.machine() == "arm64" else "LoL-Buddy-mac-intel.zip"
 
 
 def app_bundle():
@@ -36,7 +38,7 @@ def latest():
     with urllib.request.urlopen(req, timeout=10) as r:
         rel = json.loads(r.read())
     if MAC:
-        # el .zip de Mac se sube unos minutos despues de publicar; mientras, no hay actualizacion
+        # los .zip de Mac se suben unos minutos despues de publicar; mientras, no hay actualizacion
         ok = lambda n: n == MAC_ASSET.lower()
     else:
         ok = lambda n: n.endswith(".exe")

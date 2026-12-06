@@ -527,6 +527,15 @@ class AutoChampSelect:
                 self._avoid_logged.add(key)  # se avisa una vez, no cada segundo
                 log(f"  No elijo a {', '.join(self.name(m) for m in skipped)}{vs_txt} (lo marcaste para evitar).")
 
+        if not vs:
+            # First pick o el rival aun no elige: tu main (si quieres) o un pick seguro.
+            mode = self.cfg.get("primer_pick", "main")
+            if mode != "safe" and mains:
+                return mains[0], "tu main (aun no se sabe tu rival)"
+            safe = self.safe_pick(opgg_pos, table, pickable, unavailable)
+            if safe:
+                return safe
+
         good = self.cfg.get("main_winrate_minimo", 0.49)
         main_scores = [(scores[m], m) for m in mains if m in scores]
         if main_scores:
@@ -544,6 +553,29 @@ class AutoChampSelect:
         sc, best = max(candidates)
         why = "tus mains no son buenos aqui; " if mains else ""
         return best, f"{why}mejor opcion, {sc:.1%} de victorias{vs_txt}"
+
+    def safe_pick(self, opgg_pos, table, pickable, unavailable):
+        """Campeon de la linea con buen win rate y sin counters fuertes (sus peores matchups no son malos)."""
+        meta_role = self.cfg.get("rol_principal_minimo", 0.5)
+        min_play = self.cfg.get("min_partidas", 1000)
+        pool = sorted(((smooth(st["win_rate"] * st["play"], st["play"]), cid) for cid, st in table.items()
+                       if cid in pickable and cid not in unavailable and st.get("play", 0) >= min_play
+                       and st.get("role_rate", 0) >= meta_role), reverse=True)[:15]
+        best = None
+        for overall, cid in pool:
+            rows = [r for r in self.stats.counters(cid, opgg_pos) if r.get("play", 0) >= 150]
+            if len(rows) < 5:
+                continue
+            # win = partidas que gano ESTE campeon contra cada rival
+            worst = sorted(smooth(r["win"], r["play"], 100) for r in rows)[:5]
+            worst_avg = sum(worst) / len(worst)
+            score = 0.5 * overall + 0.5 * worst_avg
+            if not best or score > best[0]:
+                best = (score, cid, overall, worst[0])
+        if not best:
+            return None
+        _, cid, overall, worst = best
+        return cid, f"pick seguro (aun no se sabe tu rival): {overall:.1%} de victorias, su peor matchup {worst:.1%}"
 
     def do_pick(self, action, me, ctx):
         unavailable = ctx["banned"] | ctx["taken"]

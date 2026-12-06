@@ -434,7 +434,10 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
     <div class="head"><div><h1 class="goldtxt">Ajustes</h1><p>Los cambios se guardan solos.</p></div></div>
     <div class="sgrid">
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
-      <div class="card pad"><h3>Decisiones</h3><div id="sliders1"></div></div>
+      <div class="card pad"><h3>Decisiones</h3>
+        <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>First pick o cuando tu rival de linea todavia no elige</small></div>
+          <select id="firstPick"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>
+        <div id="sliders1"></div></div>
       <div class="card pad"><h3>Tiempos</h3><div id="sliders2"></div></div>
       <div class="card pad"><h3>Flash por linea</h3><div id="flashKeys"></div></div>
       <div class="card pad"><h3>Estadisticas</h3>
@@ -797,6 +800,7 @@ function renderSettings(){
   $("#sliders1").innerHTML = RANGES1.map(rng).join("");
   $("#sliders2").innerHTML = RANGES2.map(rng).join("");
   $("#rank").value = S.cfg.rango_estadisticas || "emerald_plus";
+  $("#firstPick").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
   renderFlash();
 }
 function renderFlash(){
@@ -817,6 +821,8 @@ document.addEventListener("input", e => {
   el.style.setProperty("--p", ((v-def.min)/(def.max-def.min)*100)+"%"); $("#o-"+def.k).textContent = def.f(v);
   clearTimeout(el._t); el._t = setTimeout(async()=>{ await saveCfg({[def.k]:v}); toast("Guardado"); }, 400);
 });
+$("#firstPick").onchange = async e => { await saveCfg({primer_pick:e.target.value});
+  toast(e.target.value==="safe" ? "Sin rival: pick seguro" : "Sin rival: tu main (o pick seguro si no tienes)"); };
 $("#rank").onchange = async e => { await saveCfg({rango_estadisticas:e.target.value}); toast("Rango cambiado"); };
 
 /* ---------- bucle ---------- */

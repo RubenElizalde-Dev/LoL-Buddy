@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 IDLE_PHASES = (None, "None", "Lobby", "EndOfGame", "PreEndOfGame", "WaitingForStats")
 
 HERE = L.HERE
@@ -44,14 +44,14 @@ DEFAULT_CONFIG = {
     "auto_runes": True, "auto_spells": True, "auto_items": True, "main_winrate_minimo": 0.49,
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
-    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "auto_update": True,
+    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "auto_update": True, "primer_pick": "main",
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
-    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "auto_update": bool, "main_winrate_minimo": float,
+    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "auto_update": bool, "primer_pick": str, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
 }

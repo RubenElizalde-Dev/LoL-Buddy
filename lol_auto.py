@@ -362,7 +362,9 @@ class AutoChampSelect:
             st["deadline"] = min(st["deadline"], self.phase_end - self.SAFETY)
         self.view["choice"] = {"kind": kind, "seconds": st["seconds"],
                                "left": max(0.0, st["deadline"] - time.time()), "picked": st["picked"], "auto": st["auto"],
-                               "options": [{"id": c, "why": why} for c, why in st["options"]]}
+                               "options": [{"id": c, "why": why} for c, why in st["options"]],
+                               "vs": getattr(self, "_live_vs", None) if kind == "pick" else None,
+                               "lane": getattr(self, "_live_lane", None) if kind == "pick" else None}
         if st["picked"]:
             return next(o for o in st["options"] if o[0] == st["picked"])
         if time.time() >= st["deadline"]:
@@ -865,6 +867,12 @@ class AutoChampSelect:
             return
 
         if why != "lo elegiste tú" and self.offer_seconds() > 0:
+            # quien sera tu rival, para mostrarlo encima de las opciones (se actualiza si elige mientras tanto)
+            try:
+                self._live_vs = self.enemy_laner(ctx["opgg_pos"], ctx["enemies"])
+            except Exception:
+                self._live_vs = None
+            self._live_lane = ctx["opgg_pos"]
             st = self.offer_state
             if not st or st["action"] != action["id"] or st["kind"] != "pick":
                 pickable = set(to_id_list(self.lcu.get("/lol-champ-select/v1/pickable-champion-ids")))

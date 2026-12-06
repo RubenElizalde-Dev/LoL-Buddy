@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.5"
+VERSION = "1.9.6"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -75,6 +75,8 @@ class App:
         self.summoner = None
         self.phase = None
         self.static = None
+        self.static_rev = 0     # sube cada vez que cambian los datos de campeones (la ventana los recarga)
+        self.lanes_try = 0
         self.splash = {}
         self.assets = {}
         self.sim_bot = None
@@ -113,7 +115,8 @@ class App:
         perks = self.lcu.get("/lol-game-data/assets/v1/perks.json") or []
         styles = (self.lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
         spells = self.lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []
-        self.static = {
+        static = {
+            "lanes_ok": False,
             "champions": sorted([{"id": c["id"], "name": c["name"], "alias": c.get("alias", ""),
                                   "icon": c["squarePortraitPath"]}
                                  for c in champs if 0 < c["id"] < 10000], key=lambda c: c["name"]),
@@ -123,19 +126,34 @@ class App:
             "items": {i["id"]: {"name": i["name"], "icon": i["iconPath"]}
                       for i in (self.lcu.get("/lol-game-data/assets/v1/items.json") or [])},
         }
-        # lineas de cada campeon (op.gg) para filtrar en el selector: su linea principal
-        # y las que juega de verdad (>= 35 % de sus partidas; asi Viktor no sale de ADC)
+        self.static = static
+        self.static_rev += 1
+        threading.Thread(target=self.load_lanes, daemon=True).start()
+
+    def load_lanes(self):
+        """Lineas de cada campeon (op.gg) para los filtros del selector: su linea principal
+        y las que juega de verdad (>= 35 % de sus partidas; asi Viktor no sale de ADC).
+        Va aparte para no hacer esperar a la conexion; si op.gg falla, se reintenta."""
+        self.lanes_try = time.time()
+        static, bot = self.static, self.bot
+        if not static or not bot or static.get("lanes_ok"):
+            return
+
         def real_lanes(c):
             pos = sorted(c.get("positions") or [], key=lambda p: -(p.get("stats") or {}).get("role_rate", 0))
             return [p["name"] for i, p in enumerate(pos)
                     if i == 0 or (p.get("stats") or {}).get("role_rate", 0) >= 0.35]
         try:
-            lanes = {c["id"]: real_lanes(c) for c in self.bot.stats.all_champions()}
+            lanes = {c["id"]: real_lanes(c) for c in bot.stats.all_champions()}
         except Exception as e:
-            L.log(f"No pude leer las lineas de los campeones: {e}")
-            lanes = {}
-        for c in self.static["champions"]:
+            L.log(f"No pude leer las lineas de los campeones (lo intento de nuevo en 30 s): {e}")
+            return
+        if not lanes:
+            return
+        for c in static["champions"]:
             c["lanes"] = lanes.get(c["id"], [])
+        static["lanes_ok"] = True
+        self.static_rev += 1   # la ventana vuelve a pedir los campeones, ya con sus lineas
 
     def loop(self):
         last_try = 0
@@ -150,6 +168,10 @@ class App:
                     self.phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
                     if self.phase == "ChampSelect" and self.sim_bot and not self.sim_running:
                         self.sim_bot = None  # una seleccion real reemplaza la simulacion
+                    if (self.static and not self.static.get("lanes_ok")
+                            and time.time() - self.lanes_try > 30):
+                        self.lanes_try = time.time()
+                        threading.Thread(target=self.load_lanes, daemon=True).start()
                     if self.running:
                         self.bot.tick()
             except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
@@ -179,6 +201,7 @@ class App:
             "summoner": self.summoner,
             "phase": self.phase,
             "version": VERSION,
+            "static_rev": self.static_rev,
             "updated_from": UPDATED_FROM,
             "update": ({"version": UPDATE["found"][0].lstrip("v"), "busy": UPDATE["busy"],
                         "blocked": self.phase in BUSY_PHASES} if UPDATE["found"] else None),

@@ -152,6 +152,11 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .choice .count em{font-style:normal;font-size:22px;font-weight:700;color:var(--teal);margin-right:4px}
 .choice .bar{height:4px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
 .choice .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));transition:width .25s linear}
+.choice .chvs{display:none;align-items:center;justify-content:center;gap:10px;font-size:13px;color:var(--muted)}
+.choice .chvs.on{display:flex}
+.choice .chvs span{font-size:12px;letter-spacing:.3em;color:var(--red);font-weight:700}
+.choice .chvs img{width:38px;height:38px;border-radius:50%;border:2px solid var(--red)}
+.choice .chvs b{color:var(--text,#f0e6d2);font-size:15px;letter-spacing:.04em}
 .choice .opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .choice .op{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 10px 12px;border-radius:10px;
   border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--text);cursor:pointer;text-align:center;transition:.15s;font:inherit}
@@ -627,6 +632,7 @@ main{container:main / inline-size;min-width:0}
         <div class="choice" id="choice">
           <div class="ctop"><div><b id="chTitle"></b><small id="chSub"></small></div><div class="count" id="chCount"></div></div>
           <div class="bar"><i id="chBar"></i></div>
+          <div class="chvs" id="chVs"></div>
           <div class="opts" id="chOpts"></div>
         </div>
         <div class="vs" id="heroVs" style="display:none"><span>VS</span><div class="portrait red"><img id="vsImg" alt=""></div></div>
@@ -886,6 +892,11 @@ function renderChoice(c){
   setHTML($("#chOpts"), c.options.map((o,i)=>`<button class="op ${ban?"ban":""} ${picked===o.id?"on":""}" data-choose="${o.id}">
       ${i===0?`<span class="best">Mejor opcion</span>`:""}<img src="${champIcon(o.id)}" alt="">
       <div><div class="n">${champName(o.id)}</div><div class="w">${o.why ? o.why.charAt(0).toUpperCase()+o.why.slice(1) : ""}</div></div></button>`).join(""));
+  const vsBox = $("#chVs"), ln = (LANES.find(l=>l.k===c.lane)||{}).n;
+  vsBox.classList.toggle("on", !ban && !!c.lane);
+  if(!ban && c.lane) setHTML(vsBox, c.vs
+    ? `<span>VS</span><img src="${champIcon(c.vs)}" alt=""><div>Tu rival en ${ln}: <b>${champName(c.vs)}</b></div>`
+    : `<div>Tu rival en ${ln} todavía no ha elegido campeón.</div>`);
   S.choiceSecs = c.seconds || 10;
   S.choiceEnd = picked ? 0 : Date.now() + (c.left||0)*1000;
   S.choicePicked = picked;
@@ -1380,14 +1391,15 @@ $("#wbody").oninput = e => {
 /* ---------- bucle ---------- */
 async function loadStatic(){
   const st = await api("/api/static");
-  if(st && st.champions){ S.static = st; S.champ = {}; st.champions.forEach(c=>S.champ[c.id]=c); renderMains(); }
+  if(st && st.champions){ S.static = st; S.champ = {}; st.champions.forEach(c=>S.champ[c.id]=c); renderMains();
+    if($("#modal").classList.contains("on")) renderGrid(); return true; }
 }
 // al cerrar la ventana, avisa para que LoL Buddy se cierre y deje de elegir por ti
 addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", "{}"));
 async function tick(){
   try{
     const st = await api("/api/state?since="+S.since);
-    if(st.connected && !S.static) await loadStatic();
+    if(st.connected && (!S.static || st.static_rev !== S.staticRev)){ if(await loadStatic()) S.staticRev = st.static_rev; }
     if(st.version){
       if(S.version && S.version !== st.version){ location.reload(); return; }  // se actualizo: carga la interfaz nueva
       if(!S.version && st.updated_from) setTimeout(()=>toast(`Actualizado a v${st.version}`), 600);

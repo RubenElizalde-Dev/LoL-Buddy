@@ -577,8 +577,12 @@ class AutoChampSelect:
             log(f"No tienes skins de {self.name(cid)}: se queda la normal.")
             return
         skin = random.choice(owned)
-        self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin["id"]})
-        log(f"Skin al azar: {skin.get('name') or skin['id']} (tienes {len(owned)} de {self.name(cid)}).")
+        chromas = [c for c in skin.get("childSkins") or [] if c.get("unlocked") and not c.get("disabled")]
+        chroma = random.choice(chromas) if chromas else None
+        self.lcu.patch("/lol-champ-select/v1/session/my-selection",
+                       {"selectedSkinId": (chroma or skin)["id"]})
+        extra = f" con el croma {chroma.get('name') or chroma['id']} (de {len(chromas)} que tienes)" if chroma else ""
+        log(f"Skin al azar: {skin.get('name') or skin['id']}{extra}. Tienes {len(owned)} skins de {self.name(cid)}.")
 
     def prefetch_counters(self, enemies):
         """Descarga de fondo los counters del rival de CADA linea: si te cambian de linea

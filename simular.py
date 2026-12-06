@@ -218,10 +218,16 @@ class FakeLCU:
             return []
         if cid not in self._skins:
             data = self.real.get(f"/lol-game-data/assets/v1/champions/{cid}.json") or {}
-            self._skins[cid] = [{"championId": cid, "id": sk["id"], "name": sk.get("name"),
-                                 "isBase": sk.get("isBase", sk["id"] == cid * 1000), "disabled": False,
-                                 "unlocked": sk.get("isBase", False) or random.random() < 0.5}
-                                for sk in data.get("skins") or []]
+            self._skins[cid] = []
+            for sk in data.get("skins") or []:
+                mine = sk.get("isBase", False) or random.random() < 0.5
+                self._skins[cid].append({
+                    "championId": cid, "id": sk["id"], "name": sk.get("name"),
+                    "isBase": sk.get("isBase", sk["id"] == cid * 1000), "disabled": False, "unlocked": mine,
+                    # cromas: tienes la mitad de los de las skins que tienes
+                    "childSkins": [{"championId": cid, "id": ch["id"], "name": ch.get("name"), "disabled": False,
+                                    "unlocked": mine and random.random() < 0.5}
+                                   for ch in sk.get("chromas") or []]})
         return self._skins[cid]
 
     def session(self):

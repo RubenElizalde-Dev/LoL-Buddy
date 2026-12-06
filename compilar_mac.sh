@@ -6,10 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ZIP="${1:-LoL-Buddy-mac.zip}"
 rm -rf build-mac "dist-mac"
-python3 -m PyInstaller --noconfirm --windowed --name "LoL Buddy" --icon icono.ico \
+HERE="$PWD"   # rutas absolutas: PyInstaller lee las relativas desde la carpeta del .spec
+python3 -m PyInstaller --noconfirm --windowed --name "LoL Buddy" --icon "$HERE/icono.ico" \
   --osx-bundle-identifier com.rubenelizalde.lolbuddy \
-  --add-data "ui.html:." --add-data "icono.ico:." \
-  --distpath dist-mac --workpath build-mac --specpath build-mac app.py
+  --add-data "$HERE/ui.html:." --add-data "$HERE/icono.ico:." \
+  --distpath "$HERE/dist-mac" --workpath "$HERE/build-mac" --specpath "$HERE/build-mac" "$HERE/app.py"
 APP="dist-mac/LoL Buddy.app"
 # Sin icono en el Dock: la ventana es la del navegador; LoL Buddy corre de fondo.
 plutil -replace LSUIElement -bool YES "$APP/Contents/Info.plist"

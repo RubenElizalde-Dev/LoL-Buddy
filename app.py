@@ -79,6 +79,7 @@ class App:
         self.sim_running = False
         self.sim_fake = None
         self.last_poll = None
+        self.bye_at = None      # la ventana aviso que se cerro
         self.lock = threading.Lock()
         self.setup = preflight.LeagueSetup()
 
@@ -381,6 +382,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/league_dismiss":
                 APP.setup.dismissed = True
                 return self.json({"ok": True})
+            if self.path == "/api/bye":   # la ventana se esta cerrando (o recargando)
+                APP.bye_at = time.time()
+                return self.json({"ok": True})
             if self.path == "/api/simulate":
                 return self.json({"ok": APP.simulate(data.get("lane", "mid"))})
             self.send(404, b"{}")
@@ -443,6 +447,7 @@ def window_icon_loop():
             return u.GetSystemMetrics(idx)
 
     found = []
+    seen_at = None    # cuando se vio la ventana por ultima vez
     proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def each(hwnd, _):
@@ -460,6 +465,11 @@ def window_icon_loop():
         try:
             found.clear()
             u.EnumWindows(each_cb, 0)
+            # Se cerro la ventana de LoL Buddy: se cierra el programa (y deja de elegir por ti)
+            if found:
+                seen_at = time.time()
+            elif seen_at and time.time() - seen_at > 4 and not UPDATE["busy"]:
+                quit_closed()
             for hwnd in found:
                 try:
                     dpi = u.GetDpiForWindow(hwnd) or 96
@@ -485,11 +495,21 @@ def open_window(url):
     webbrowser.open(url)
 
 
+def quit_closed():
+    L.log("Ventana cerrada. Adios.")
+    os._exit(0)
+
+
 def watchdog():
-    """Cierra el programa cuando cierras la ventana (deja de preguntar por el estado)."""
+    """Cierra el programa cuando cierras la ventana: al momento si avisa al cerrarse,
+    o si deja de preguntar por el estado (por si el aviso no llega)."""
     started = time.time()
     while True:
-        time.sleep(5)
+        time.sleep(1)
+        bye = APP.bye_at
+        # 4 s de margen: si solo se recargo, vuelve a preguntar y no se cierra
+        if bye and (APP.last_poll or 0) < bye and time.time() - bye > 4:
+            quit_closed()
         if APP.last_poll and time.time() - APP.last_poll > 150:
             L.log("Ventana cerrada. Adios.")
             os._exit(0)

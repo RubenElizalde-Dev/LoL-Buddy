@@ -18,6 +18,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Orden de habilidades**: en *En vivo* te dice qué habilidad subir en cada nivel (1-18) y cuál maximizar primero.
 - **Guía "Cómo disfrutar mejor la app"**: se abre la primera vez y te ayuda a poner tus mains, tus first picks y tus ajustes paso a paso. Puedes volver a abrirla desde el menú.
+- **Se apaga al cerrar la ventana**: unos segundos después de cerrarla, LoL Buddy se cierra y deja de elegir por ti.
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
 - **Actualizaciones con un clic**: al abrirse y cada 10 minutos revisa si hay una versión nueva en Releases. Si la hay, aparece el botón **Actualizar a vX** debajo de la versión (abajo a la izquierda); solo se instala si lo pulsas, y no se puede durante una partida ni en selección de campeón.
 - **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, como una partida real: baneos de los dos equipos, orden de picks 1-2-2-2-2-1 (a veces empieza el enemigo) y la fase en la que va en todo momento.
@@ -45,7 +46,7 @@ La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no est
 3. La primera vez macOS dice que no puede verificarla (no está firmada por Apple): **clic derecho → Abrir → Abrir**. En macOS 15 o más nuevo, si no aparece la opción: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**. Solo se hace una vez.
 4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
 
-La ventana usa Google Chrome o Microsoft Edge si los tienes (si no, Safari). LoL Buddy no sale en el Dock: corre de fondo y se cierra solo un par de minutos después de cerrar su ventana. Tus mains y ajustes se guardan en `~/Library/Application Support/LoL Buddy`. Las actualizaciones funcionan igual que en Windows.
+La ventana usa Google Chrome o Microsoft Edge si los tienes (si no, Safari). LoL Buddy no sale en el Dock: corre de fondo y se cierra solo unos segundos después de cerrar su ventana. Tus mains y ajustes se guardan en `~/Library/Application Support/LoL Buddy`. Las actualizaciones funcionan igual que en Windows.
 
 ## Configuración
 

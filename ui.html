@@ -1269,6 +1269,8 @@ async function loadStatic(){
   const st = await api("/api/static");
   if(st && st.champions){ S.static = st; S.champ = {}; st.champions.forEach(c=>S.champ[c.id]=c); renderMains(); }
 }
+// al cerrar la ventana, avisa para que LoL Buddy se cierre y deje de elegir por ti
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", "{}"));
 async function tick(){
   try{
     const st = await api("/api/state?since="+S.since);

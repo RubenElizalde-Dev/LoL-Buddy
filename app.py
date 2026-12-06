@@ -219,14 +219,15 @@ class App:
                 bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
                 fake.names = bot.champ_name
                 self.sim_bot = bot
-                L.log(f"--- Simulacion ({lane}) iniciada. No se toca tu cliente. ---")
-                for _ in range(25):
+                lane_name = {"top": "Top", "jungle": "Jungla", "middle": "Mid", "bottom": "ADC", "utility": "Support"}[lane]
+                L.log(f"--- Simulación de {lane_name} iniciada (no toca tu cliente). ---")
+                for _ in range(300):
                     bot.tick()
                     fake.advance()
-                    if fake.step == 5:
+                    if fake.done:
                         break
                     time.sleep(0.8)
-                L.log("--- Simulacion terminada. ---")
+                L.log("--- Simulación terminada. ---")
             except Exception as e:
                 L.log(f"Error en la simulacion: {e}")
             finally:

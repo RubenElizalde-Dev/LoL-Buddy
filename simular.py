@@ -35,94 +35,158 @@ def lane_pool(stats, lane):
 
 
 class FakeLCU:
-    """Responde como el cliente durante una seleccion de campeon inventada."""
+    """Responde como el cliente durante una seleccion de campeon inventada, como una partida real:
+    planificacion -> baneos (5 y 5, se revelan al final) -> picks 1-2-2-2-2-1 -> finalizacion."""
+
+    TICKS_PLANNING = 3
+    TICKS_TURN = 3          # lo que tarda cada turno de picks de los demas
+    TICKS_FINAL = 3
 
     def __init__(self, real, position, stats=None):
         self.real = real
         self.stats = stats
         self.pos = position
-        self.step = 0
+        self.stage = "ready"            # ready, planning, bans, picks, final, game
+        self.ticks = 0
         self.accepted = False
-        self.ban_champ = 0
-        self.pick = {"id": 2, "championId": 0, "completed": False}
-        self.ban = {"id": 1, "championId": 0, "completed": False}
+        self.done = False
+        self.names = {}
+        self.ban = {"id": 1, "championId": 0, "completed": False}    # tu baneo
+        self.pick = {"id": 2, "championId": 0, "completed": False}   # tu pick
+        self.ignored_bans = 0
         self.spells = None
         self.rune_page = None
         self.item_sets = None
-        self.enemy_ids = []
-        self.ignored_bans = 0
-        self.ally_ids = {}                      # linea -> campeon de cada aliado (al azar de su linea)
         all_ids = [c["id"] for c in real.get("/lol-game-data/assets/v1/champion-summary.json") or []]
         self.all_ids = [i for i in all_ids if 0 < i < 10000]
+        # Equipos: celdas 0-4 aliados (orden de pick), 5-9 enemigos. Tu lugar y las lineas, al azar.
+        self.my_cell = random.randrange(5)
+        others = [l for l in LANES if l != position]
+        random.shuffle(others)
+        self.ally_lane = {c: (position if c == self.my_cell else others.pop()) for c in range(5)}
+        enemy_lanes = LANES[:]
+        random.shuffle(enemy_lanes)
+        self.enemy_lane = {5 + i: l for i, l in enumerate(enemy_lanes)}
+        self.enemies_first = random.random() < 0.5
+        a, e = list(range(5)), list(range(5, 10))
+        first, second = (e, a) if self.enemies_first else (a, e)
+        self.turns = [first[0:1], second[0:2], first[1:3], second[2:4], first[3:5], second[4:5]]
+        self.turn = 0
+        self.champ = {}                 # celda -> campeon (aliados: su hover; enemigos: al bloquear)
+        self.locked = set()             # celdas que ya bloquearon
+        self.ally_bans, self.enemy_bans = [], []
+        self.bans_revealed = False
 
-    # -- fases
-    def phase(self):
-        return ["ReadyCheck", "ChampSelect", "ChampSelect", "ChampSelect", "ChampSelect", "InProgress"][
-            min(self.step, 5)]
+    # -- campeones al azar (cada uno de su linea)
+    def _stats(self):
+        return self.stats or L.Stats("emerald_plus")
 
-    def advance(self):
-        if self.step == 0 and self.accepted:
-            self.step = 1
-        elif self.step == 1:
-            self.step = 2                       # empieza la fase de baneos
-            self.pick_allies()
-        elif self.step == 2 and self.ban["completed"]:
-            self.step = 3                       # enemigos eligen, te toca
-            stats = self.stats or L.Stats("emerald_plus")
-            used = {self.ban["championId"], *self.ally_ids.values()}
-            self.enemy_ids = []
-            for l in LANES:                     # un campeon al azar de cada linea
-                c = random.choice([c for c in lane_pool(stats, l) if c not in used])
-                used.add(c)
-                self.enemy_ids.append(c)
-            rival = self.enemy_ids[LANES.index(self.pos)]
-            print(f"\n   >> El equipo enemigo eligio. Tu rival de linea es {self.name(rival)}.\n")
-        elif self.step == 3 and self.pick["completed"]:
-            self.step = 4
-        elif self.step == 4:
-            self.step = 5
+    def _used(self):
+        return set(self.champ.values()) | set(self.ally_bans) | set(self.enemy_bans) | {self.ban["championId"], self.pick["championId"]}
 
-    def pick_allies(self):
-        stats = self.stats or L.Stats("emerald_plus")
-        used = set()
-        for l in LANES:
-            if l != self.pos:
-                c = random.choice([c for c in lane_pool(stats, l) if c not in used])
-                used.add(c)
-                self.ally_ids[l] = c
+    def _random_for(self, lane):
+        pool = [c for c in lane_pool(self._stats(), lane) if c not in self._used()]
+        return random.choice(pool) if pool else random.choice([c for c in self.all_ids if c not in self._used()])
+
+    def _setup_draft(self):
+        """Al empezar: hovers de tus aliados y los baneos que haran los demas."""
+        try:
+            top = [c for c, _ in self._stats().most_banned()[:30]]
+        except Exception:
+            top = list(self.all_ids)
+        for c in range(5):
+            if c != self.my_cell:
+                self.champ[c] = self._random_for(self.ally_lane[c])
+        pool = [c for c in top if c not in self.champ.values()]
+        random.shuffle(pool)
+        self.ally_bans = pool[:5]       # 5 por si tu baneo coincide con uno (quedan 4 + el tuyo)
+        self.enemy_bans = pool[5:11]    # 6: si tu baneo coincide con uno, quedan 5
 
     def name(self, cid):
         return self.names.get(cid, cid)
 
+    # -- avance del tiempo (1 llamada = 1 "segundo")
+    def phase(self):
+        return {"ready": "ReadyCheck", "game": "InProgress"}.get(self.stage, "ChampSelect")
+
+    def advance(self):
+        self.ticks += 1
+        if self.stage == "ready" and self.accepted:
+            self.stage, self.ticks = "planning", 0
+            self._setup_draft()
+            side = "el equipo enemigo elige primero" if self.enemies_first else "tu equipo elige primero"
+            print(f"\n   >> Seleccion de campeon: eres el pick {self.my_cell + 1} de tu equipo y {side}.\n")
+        elif self.stage == "planning" and self.ticks >= self.TICKS_PLANNING:
+            self.stage, self.ticks = "bans", 0
+        elif self.stage == "bans" and self.ban["completed"] and self.ticks >= 2:
+            self.bans_revealed = True
+            self.ally_bans = [c for c in self.ally_bans if c != self.ban["championId"]][:4]
+            self.enemy_bans = [c for c in self.enemy_bans if c != self.ban["championId"]][:5]
+            self.stage, self.ticks = "picks", 0
+        elif self.stage == "picks":
+            cells = self.turns[self.turn]
+            others = [c for c in cells if c != self.my_cell]
+            if self.ticks >= self.TICKS_TURN:
+                for c in others:
+                    if c not in self.locked:
+                        if c >= 5:
+                            self.champ[c] = self._random_for(self.enemy_lane[c])
+                            if self.enemy_lane[c] == self.pos:
+                                print(f"\n   >> Tu rival de linea eligio a {self.name(self.champ[c])}.\n")
+                        self.locked.add(c)
+            if all(c in self.locked or (c == self.my_cell and self.pick["completed"]) for c in cells):
+                if self.my_cell in cells:
+                    self.locked.add(self.my_cell)
+                self.turn += 1
+                self.ticks = 0
+                if self.turn >= len(self.turns):
+                    self.stage = "final"
+        elif self.stage == "final" and self.ticks >= self.TICKS_FINAL:
+            self.stage = "game"
+            self.done = True
+
     def session(self):
-        lanes = ["top", "jungle", "middle", "bottom", "utility"]
-        ME = lanes.index(self.pos)
-        my_team = [{"cellId": i, "assignedPosition": lane, "championId": 0, "championPickIntent": 0}
-                   for i, lane in enumerate(lanes)]
-        me = my_team[ME]
-        me["championPickIntent"] = self.pick["championId"]
-        if self.pick["completed"]:
-            me["championId"] = self.pick["championId"]
-        # los aliados muestran su campeon (el bot no deberia banearlos) y lo bloquean cuando eligen los enemigos
-        for p in my_team:
-            c = self.ally_ids.get(p["assignedPosition"], 0)
-            if p["cellId"] != ME and c:
-                p["championPickIntent"] = c
-                if self.step >= 3:
-                    p["championId"] = c
-        their = [{"cellId": 5 + i, "championId": (self.enemy_ids[i] if self.enemy_ids else 0)} for i in range(5)]
-        ban_act = dict(self.ban, type="ban", actorCellId=ME, isAllyAction=True,
-                       isInProgress=self.step in (1, 2) and not self.ban["completed"])
-        pick_act = dict(self.pick, type="pick", actorCellId=ME, isAllyAction=True,
-                        isInProgress=self.step == 3 and not self.pick["completed"])
-        return {"localPlayerCellId": ME, "myTeam": my_team, "theirTeam": their,
-                "bans": {"myTeamBans": [], "theirTeamBans": []}, "actions": [[ban_act], [pick_act]],
-                "timer": {"phase": "PLANNING" if self.step == 1 else "BAN_PICK"}}
+        my_team = []
+        for c in range(5):
+            p = {"cellId": c, "assignedPosition": self.ally_lane[c], "championId": 0, "championPickIntent": 0}
+            if c == self.my_cell:
+                p["championPickIntent"] = self.pick["championId"]
+                if self.pick["completed"]:
+                    p["championId"] = self.pick["championId"]
+            else:
+                p["championPickIntent"] = self.champ.get(c, 0)
+                if c in self.locked:
+                    p["championId"] = self.champ[c]
+            my_team.append(p)
+        their = [{"cellId": c, "championId": self.champ[c] if c in self.locked else 0} for c in range(5, 10)]
+        in_bans = self.stage in ("planning", "bans")
+        ban_actions = [dict(self.ban, type="ban", actorCellId=self.my_cell, isAllyAction=True,
+                            isInProgress=in_bans and not self.ban["completed"])]
+        cur = self.turns[self.turn] if self.stage == "picks" and self.turn < len(self.turns) else []
+        pick_groups = []
+        for t, cells in enumerate(self.turns):
+            group = []
+            for c in cells:
+                if c == self.my_cell:
+                    group.append(dict(self.pick, type="pick", actorCellId=c, isAllyAction=True,
+                                      isInProgress=c in cur and not self.pick["completed"]))
+                else:
+                    group.append({"id": 100 + c, "type": "pick", "actorCellId": c, "isAllyAction": c < 5,
+                                  "championId": self.champ.get(c, 0) if c in self.locked else 0,
+                                  "completed": c in self.locked, "isInProgress": c in cur and c not in self.locked})
+            pick_groups.append(group)
+        bans = {"myTeamBans": ([self.ban["championId"]] + self.ally_bans) if self.bans_revealed else [],
+                "theirTeamBans": list(self.enemy_bans) if self.bans_revealed else []}
+        timer = {"planning": "PLANNING", "final": "FINALIZATION"}.get(self.stage, "BAN_PICK")
+        return {"localPlayerCellId": self.my_cell, "myTeam": my_team, "theirTeam": their,
+                "bans": bans, "actions": [ban_actions] + pick_groups, "timer": {"phase": timer}}
 
     # -- API
     def req(self, method, path, body=None):
         if path == "/lol-gameflow/v1/gameflow-phase":
             return self.phase()
+        if path == "/lol-gameflow/v1/session":
+            return {}  # la simulacion no tiene "partida en curso" real
         if path == "/lol-matchmaking/v1/ready-check":
             return {"playerResponse": "Accepted" if self.accepted else "None"}
         if path == "/lol-matchmaking/v1/ready-check/accept":
@@ -133,14 +197,17 @@ class FakeLCU:
         if path == "/lol-champ-select/v1/bannable-champion-ids":
             return [-1]  # tu cliente siempre devuelve esto
         if path == "/lol-champ-select/v1/pickable-champion-ids":
-            return self.all_ids
+            return [c for c in self.all_ids if c not in self._used() or c == self.pick["championId"]]
         m = re.match(r"/lol-champ-select/v1/session/actions/(\d+)(/complete)?$", path)
         if m:
             act = self.ban if m.group(1) == "1" else self.pick
-            # Como el cliente real: al abrir la fase de baneo ignora las primeras ordenes.
-            if act is self.ban and (self.step == 1 or self.ignored_bans < 1):
+            # Como el cliente real: en planificacion y al abrir los baneos ignora la primera orden.
+            if act is self.ban and (self.stage != "bans" or self.ignored_bans < 1):
                 self.ignored_bans += 1
                 return None
+            if act is self.pick and (m.group(2) or (body and body.get("completed"))) and \
+                    self.my_cell not in (self.turns[self.turn] if self.stage == "picks" else []):
+                return None  # aun no es tu turno: solo se guarda el hover
             if body and "championId" in body:
                 act["championId"] = body["championId"]
             if m.group(2) or (body and body.get("completed")):
@@ -149,15 +216,15 @@ class FakeLCU:
         if path == "/lol-champ-select/v1/session/my-selection":
             self.spells = body
             return None
-        if path == "/lol-perks/v1/pages":
-            if method == "POST":
-                self.rune_page = body
-            return [] if method == "GET" else None
         if path.startswith("/lol-item-sets/"):
             if method == "PUT":
                 self.item_sets = body
                 return None
             return {"accountId": 0, "itemSets": [], "timestamp": 0}
+        if path == "/lol-perks/v1/pages":
+            if method == "POST":
+                self.rune_page = body
+            return [] if method == "GET" else None
         if path == "/lol-perks/v1/inventory":
             return {"ownedPageCount": 2}
         if method != "GET":
@@ -179,11 +246,10 @@ def simulate(real, cfg, position, perk_names):
     fake.stats = bot.stats
     bot.load_champions()
     fake.names = bot.champ_name
-    for _ in range(25):
+    for _ in range(300):
         bot.tick()
         fake.advance()
-        if fake.step == 5:
-            bot.tick()
+        if fake.done:
             break
     ok = bool(fake.accepted and fake.ban["completed"] and fake.pick["completed"]
               and fake.spells and fake.rune_page)

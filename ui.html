@@ -166,8 +166,10 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .perk.s{width:28px;height:28px}.perk.s img{width:20px;height:20px}
 .rsrc{color:var(--muted);font-size:12.5px;margin-top:12px}
 
-.teams{display:grid;gap:12px;margin-top:14px}
+.teams{display:grid;gap:12px;margin-top:14px;justify-content:center}
 .team{display:flex;align-items:center;gap:10px}
+.banhead{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-left:36px;width:190px;text-align:center}
+.team .bans{display:flex;gap:6px;margin-left:18px;padding-left:18px;border-left:1px solid rgba(255,255,255,.06)}
 .team label{width:72px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .slot{width:46px;height:46px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);position:relative;flex:none}
 .slot img{width:100%;height:100%;object-fit:cover}
@@ -184,7 +186,7 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .feed li.new{animation:fade .3s}
 .feed li.good{border-left-color:var(--green)} .feed li.bad{border-left-color:var(--red)} .feed li.info{border-left-color:var(--teal)}
 
-.simbar{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.simbar{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
   border:1px solid var(--gold);color:var(--gold-hi);background:linear-gradient(180deg,rgba(200,170,110,.18),rgba(200,170,110,.04));transition:.2s}
 .btn:hover{background:linear-gradient(180deg,rgba(200,170,110,.32),rgba(200,170,110,.08));box-shadow:0 0 18px rgba(200,170,110,.25)}
@@ -223,6 +225,7 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .mslot .avb:hover{background:rgba(232,64,87,.25)}
 .mslot.empty{border-style:dashed;border-color:rgba(200,170,110,.3);background:rgba(255,255,255,.015);display:grid;place-items:center;color:var(--gold)}
 .mslot.empty::after{display:none}
+.mslot.empty > div{text-align:center;display:flex;flex-direction:column;align-items:center}
 .mslot.empty span{font-size:28px;line-height:1;opacity:.7}
 .mslot.empty small{display:block;font-size:10.5px;letter-spacing:.16em;color:var(--muted);margin-top:4px;text-transform:uppercase}
 .mslot.empty:hover{background:rgba(200,170,110,.07)}
@@ -478,9 +481,9 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
       <div class="card pad">
         <h3>Equipos</h3>
         <div class="teams">
-          <div class="team"><label>Aliados</label><div id="tAllies" style="display:flex;gap:8px"></div></div>
-          <div class="team"><label>Enemigos</label><div id="tEnemies" style="display:flex;gap:8px"></div></div>
-          <div class="team"><label>Baneos</label><div id="tBans" style="display:flex;gap:8px"></div></div>
+          <div class="team" style="margin-bottom:-6px"><label></label><div style="width:262px"></div><small class="banhead">Baneos</small></div>
+          <div class="team"><label>Aliados</label><div id="tAllies" style="display:flex;gap:8px"></div><div class="bans" id="tABans" title="Baneos de tu equipo"></div></div>
+          <div class="team"><label>Enemigos</label><div id="tEnemies" style="display:flex;gap:8px"></div><div class="bans" id="tEBans" title="Baneos del equipo enemigo"></div></div>
         </div>
         <div class="simbar">
           <button class="btn" id="simBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Probar simulacion</button>
@@ -569,6 +572,13 @@ const LANE_SVG = {
   SUPPORT:'<svg viewBox="0 0 32 32" fill="none"><path d="M16 5c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5zM4 12l7 3-3 6zM28 12l-7 3 3 6zM12 18h8l-1 10h-6z" fill="currentColor"/></svg>',
   BLIND:'<svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="11" stroke="currentColor" stroke-width="2"/><path d="M16 9v8M16 21v2" stroke="currentColor" stroke-width="2.4"/></svg>',
 };
+const STAGES = {
+  planning:["Planificación","Muestro a tu equipo qué campeón pienso elegir."],
+  bans:["Seleccionando baneos","Baneo al campeón más peligroso de tu línea."],
+  picks:["Selección de campeón","Los jugadores están eligiendo. Cuando sea tu turno, elijo por ti."],
+  locked:["Campeón seleccionado","Pongo runas, hechizos y objetos para esta partida."],
+  final:["Preparándose para la partida","Todo listo. Revisa tus runas si quieres."],
+};
 const PHASES = {
   null:["Cliente cerrado","Abre League of Legends y me conecto solo."],
   None:["En el cliente","Crea una sala y busca partida."],
@@ -576,7 +586,7 @@ const PHASES = {
   Matchmaking:["Buscando partida","Cuando aparezca, la acepto al instante."],
   CheckedIntoTournament:["Clash","Esperando."],
   ReadyCheck:["Partida encontrada","Aceptando..."],
-  ChampSelect:["Seleccion de campeon","Baneando, eligiendo y poniendo runas."],
+  ChampSelect:["Selección de campeón","Baneando, eligiendo y poniendo runas."],
   GameStart:["Cargando partida","A jugar."],
   InProgress:["En partida","Suerte. Yo espero aqui."],
   Reconnect:["Reconectar","Vuelve a entrar a la partida."],
@@ -653,7 +663,8 @@ $("#simBtn").onclick = async () => {
 function renderLive(st){
   const v = st.view || {};
   const ph = st.simulation ? "ChampSelect" : (st.connected ? (st.phase ?? "None") : null);
-  const [title, sub] = PHASES[ph] || [ph, ""];
+  let [title, sub] = PHASES[ph] || [ph, ""];
+  if(ph==="ChampSelect" && v.stage && STAGES[v.stage]) [title, sub] = STAGES[v.stage];
   $("#phaseTitle").textContent = title;
   $("#phaseSub").textContent = st.simulation ? "Simulacion: nada de esto pasa en tu cliente." : sub;
   $("#banner").classList.toggle("on", !st.connected);
@@ -745,8 +756,10 @@ function renderLive(st){
   setHTML($("#tAllies"), allies.map(a=>`<div class="slot ${a.me?'me':''}" title="${champName(a.id)}">${a.id?`<img src="${champIcon(a.id)}">`:""}${a.lane?`<small>${LANES.find(l=>l.k===a.lane)?.n||""}</small>`:""}</div>`).join(""));
   const en = inCS && v.enemies?.length ? v.enemies : Array(5).fill(0);
   setHTML($("#tEnemies"), en.map(id=>`<div class="slot enemy" title="${champName(id)}">${id?`<img src="${champIcon(id)}">`:""}</div>`).join(""));
-  const bans = inCS ? (v.bans||[]) : [];
-  setHTML($("#tBans"), (bans.length?bans:[0]).map(id=>`<div class="slot banned" title="${champName(id)}">${id?`<img src="${champIcon(id)}">`:""}</div>`).join(""));
+  const banSlots = list => { const b = (inCS ? (list||[]) : []).slice(0,5); while(b.length<5) b.push(0);
+    return b.map(id=>`<div class="slot banned" title="${id?champName(id)+" (baneado)":""}">${id?`<img src="${champIcon(id)}">`:""}</div>`).join(""); };
+  const ab = v.ally_bans ?? v.bans, eb = v.enemy_bans ?? [];
+  setHTML($("#tABans"), banSlots(ab)); setHTML($("#tEBans"), banSlots(eb));
 
   $("#simBtn").disabled = !st.connected || st.sim_running;
 }
@@ -818,7 +831,7 @@ function renderMains(){
     const list = (mains[l.k]||[]).slice(0,5);
     const slots = [0,1,2,3,4].map(i=>{
       const n = list[i];
-      if(!n) return i===list.length ? `<button class="mslot empty" data-add="${l.k}"><div><span>+</span><small>Anadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
+      if(!n) return i===list.length ? `<button class="mslot empty" data-add="${l.k}"><div><span>+</span><small>Añadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
       const c = by[norm(n)];
       const av = ((S.cfg.evitar||{})[avoidKey(c)] || []).map(e=>by[norm(e)]).filter(Boolean);
       const avHtml = av.map(e=>`<button class="avc" data-unavoid="${n}" data-e="${e.name.replace(/"/g,'&quot;')}" title="Quitar ${e.name} (vuelve a permitir ${c?c.name:n} contra ${e.name})"><img src="${asset(e.icon)}"></button>`).join("");
@@ -840,7 +853,7 @@ function renderFirst(){
     const list = (fp[l.k]||[]).slice(0,5);
     const slots = [0,1,2,3,4].map(i=>{
       const n = list[i];
-      if(!n) return i===list.length ? `<button class="mslot empty" data-fadd="${l.k}"><div><span>+</span><small>Anadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
+      if(!n) return i===list.length ? `<button class="mslot empty" data-fadd="${l.k}"><div><span>+</span><small>Añadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
       const c = by[norm(n)];
       return `<div class="mslot">
         <div class="ci" style="background-image:url('${c?`/splash/${c.id}`:""}')"></div>

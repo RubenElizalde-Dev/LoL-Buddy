@@ -53,6 +53,7 @@ COUNTER_FALLBACK = {
 SPELL_NAMES = {1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite",
                12: "Teleport", 13: "Clarity", 14: "Ignite", 21: "Barrier"}
 # Linea del cliente -> nombre en op.gg
+LANE_NAMES = {"TOP": "Top", "JUNGLE": "Jungla", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
 LCU_TO_OPGG = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
 OPGG = "https://lol-api-champion.op.gg/api/global/champions/ranked"
 
@@ -231,6 +232,7 @@ class AutoChampSelect:
         self.my_hover = None          # campeon que hoveramos nosotros
         self.loadout_for = None       # (champId, linea, rival) al que ya pusimos runas
         self.items_for = None         # (champId, enemigos) para el que ya pusimos objetos
+        self._items_logged = None
         self.announced = False
         self.last_reason = None
         # Lo que muestra la interfaz de la seleccion actual
@@ -289,12 +291,12 @@ class AutoChampSelect:
                 if rc.get("playerResponse") == "None":
                     time.sleep(self.cfg.get("accept_delay_seconds", 1))
                     self.lcu.post("/lol-matchmaking/v1/ready-check/accept")
-                    log("Partida aceptada.")
+                    log("Partida encontrada: la acepté por ti.")
         elif phase == "ChampSelect":
             self.champ_select()
         else:
             if self.done_actions or self.loadout_for:
-                log(f"Fase: {phase}. Listo para la siguiente partida.")
+                log("Selección terminada. Listo para la siguiente partida.")
             view = self.view
             self.reset()
             if phase in ("GameStart", "InProgress", "Reconnect"):
@@ -326,7 +328,7 @@ class AutoChampSelect:
         same = v.get("pick") == cid and v.get("items") and set(v.get("enemies") or []) - {0} == enemies
         if same:
             return  # ya lo hicimos durante la seleccion de campeon
-        log(f"Partida en curso: juegas {self.name(cid)} contra "
+        log(f"Ya estás en partida: juegas {self.name(cid)} contra "
             f"{', '.join(self.name(e) for e in enemies) or 'equipo desconocido'}.")
         pos_for_stats = opgg_pos or self.stats.main_position(cid)
         try:
@@ -359,7 +361,7 @@ class AutoChampSelect:
         pos = (me.get("assignedPosition") or "").upper()
         opgg_pos = LCU_TO_OPGG.get(pos)
         if not self.announced:
-            log(f"Seleccion de campeon. Tu linea: {pos or 'sin linea (blind)'}")
+            log(f"Empezó la selección de campeón. Tu línea: {LANE_NAMES.get(pos, 'sin línea (blind)')}.")
             self.announced = True
 
         actions = [a for group in s.get("actions", []) for a in group]
@@ -375,7 +377,27 @@ class AutoChampSelect:
             st.discard(0)
 
         timer_phase = (s.get("timer") or {}).get("phase", "")
+        # En que momento de la seleccion estamos (para el titulo de la interfaz)
+        my_locked = any(a["type"] == "pick" and a["actorCellId"] == cell and a["completed"] for a in actions)
+        if timer_phase == "FINALIZATION":
+            stage = "final"
+        elif my_locked:
+            stage = "locked"
+        elif timer_phase == "PLANNING":
+            stage = "planning"
+        elif any(a["type"] == "ban" and a.get("isInProgress") for a in actions):
+            stage = "bans"
+        else:
+            stage = "picks"
+        bans_s = s.get("bans") or {}
+        ally_bans = list(bans_s.get("myTeamBans") or [])
+        enemy_bans = list(bans_s.get("theirTeamBans") or [])
+        for a in actions:
+            if a["type"] == "ban" and a["completed"] and a.get("championId"):
+                (ally_bans if a.get("isAllyAction", True) else enemy_bans).append(a["championId"])
+        dedup = lambda xs: [x for i, x in enumerate(xs) if x and x > 0 and x not in xs[:i]]
         self.view.update(
+            stage=stage, ally_bans=dedup(ally_bans), enemy_bans=dedup(enemy_bans),
             lane=opgg_pos or "BLIND", timer=timer_phase,
             allies=[{"id": p.get("championId") or p.get("championPickIntent") or 0,
                      "me": p["cellId"] == cell, "lane": LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper())}
@@ -405,11 +427,11 @@ class AutoChampSelect:
         n = self.attempts.get(action["id"], 0) + 1
         self.attempts[action["id"]] = n
         if n > self.cfg.get("max_intentos", 15):
-            log(f"No pude {what} tras varios intentos. Hazlo tu a mano.")
+            log(f"No pude {what} después de varios intentos. Hazlo tú a mano.")
             self.done_actions.add(action["id"])
             return False
         if n > 1:
-            log(f"  reintentando {what} (intento {n})...")
+            log(f"  Vuelvo a intentar {what} (intento {n})...")
         return True
 
     def do_ban(self, action, ctx):
@@ -434,7 +456,7 @@ class AutoChampSelect:
         candidates = [(c, r) for c, r in ranking
                       if (not bannable or c in bannable) and c not in protect and c not in self.failed_bans]
         # Primero el mas baneado de TU linea (posibles rivales); si no hay linea, el mas baneado general.
-        where = "disponible"
+        where = "que quedaba libre"
         if ctx["opgg_pos"]:
             try:
                 lane = self.stats.lane_table(ctx["opgg_pos"])
@@ -442,16 +464,16 @@ class AutoChampSelect:
                 in_lane = [(c, r) for c, r in candidates if (lane.get(c) or {}).get("role_rate", 0) >= min_role]
                 if in_lane:
                     candidates = in_lane
-                    where = "de tu linea"
+                    where = "de tu línea"
             except Exception as e:
                 log(f"No pude leer los campeones de tu linea ({e}); baneo el mas baneado general.")
         if not candidates:
-            log("No encontre a quien banear; banealo tu.")
+            log("No encontré a quién banear; banea tú a mano.")
             self.done_actions.add(action["id"])
             return
         cid, rate = candidates[0]
         if self.complete(action["id"], cid):
-            log(f"Baneado: {self.name(cid)} (el mas baneado {where}, {rate:.0%} de baneo)")
+            log(f"Baneé a {self.name(cid)}: es el más baneado {where} (lo banean en el {rate:.0%} de las partidas).")
             self.view.update(ban=cid, ban_rate=rate)
             self.done_actions.add(action["id"])
             return
@@ -460,7 +482,7 @@ class AutoChampSelect:
         if self.ban_rejects[cid] >= 2:
             self.failed_bans.add(cid)
         self.next_ban_try = time.time() + self.cfg.get("ban_retry_seconds", 3)
-        log(f"  el cliente no acepto banear a {self.name(cid)}; reintento en "
+        log(f"  El cliente aún no deja banear a {self.name(cid)}; lo intento de nuevo en "
             f"{self.cfg.get('ban_retry_seconds', 3)} s.")
 
     def diagnose(self, action, raw, protect, ranking):
@@ -495,7 +517,7 @@ class AutoChampSelect:
         mains = [m for m in self.mains(opgg_pos) if m in pickable and m not in unavailable]
         if not opgg_pos:  # blind / sin linea: primer main disponible
             if mains:
-                return mains[0], "tu main (partida sin lineas)"
+                return mains[0], "es tu main (partida sin líneas)"
             # Sin mains: el mejor campeon del momento (win rate general del parche).
             best = []
             for c in self.stats.all_champions():
@@ -506,7 +528,7 @@ class AutoChampSelect:
                     best.append((smooth(st["win_rate"] * st["play"], st["play"]), cid))
             if best:
                 sc, cid = max(best)
-                return cid, f"mejor campeon del momento, {sc:.1%} de victorias (partida sin lineas)"
+                return cid, f"es el mejor campeón del momento: gana el {sc:.1%} de sus partidas (partida sin líneas)"
             return None, "sin linea y sin datos"
 
         table = self.stats.lane_table(opgg_pos)
@@ -529,7 +551,7 @@ class AutoChampSelect:
             key = (tuple(skipped), vs)
             if key not in self.__dict__.setdefault("_avoid_logged", set()):
                 self._avoid_logged.add(key)  # se avisa una vez, no cada segundo
-                log(f"  No elijo a {', '.join(self.name(m) for m in skipped)}{vs_txt} (lo marcaste para evitar).")
+                log(f"  No elijo a {', '.join(self.name(m) for m in skipped)}{vs_txt} porque lo marcaste para evitar.")
 
         if not vs:
             # First pick o el rival aun no elige: tus picks seguros (pestana First pick),
@@ -537,10 +559,10 @@ class AutoChampSelect:
             mine = [self.champ_by_name.get(norm(n)) for n in (self.cfg.get("first_pick") or {}).get(opgg_pos, [])]
             mine = [c for c in mine if c and c in pickable and c not in unavailable]
             if mine:
-                return mine[0], "tu pick seguro de First pick (aun no se sabe tu rival)"
+                return mine[0], "es uno de tus first picks (todavía no se sabe quién es tu rival)"
             mode = self.cfg.get("primer_pick", "main")
             if mode != "safe" and mains:
-                return mains[0], "tu main (aun no se sabe tu rival)"
+                return mains[0], "es tu main (todavía no se sabe quién es tu rival)"
             safe = self.safe_pick(opgg_pos, table, pickable, unavailable)
             if safe:
                 return safe
@@ -550,7 +572,7 @@ class AutoChampSelect:
         if main_scores:
             sc, m = max(main_scores)
             if sc >= good:
-                return m, f"tu main, {sc:.1%} de victorias{vs_txt}"
+                return m, f"es tu main y gana el {sc:.1%} de las veces{vs_txt}"
         # Para elegir fuera de tus mains, solo campeones que de verdad se juegan en esa linea
         # (evita picks raros como Karthus ADC aunque tengan buen win rate).
         meta_role = self.cfg.get("rol_principal_minimo", 0.5)
@@ -558,10 +580,10 @@ class AutoChampSelect:
                       if c in pickable and c not in unavailable
                       and table.get(c, {}).get("role_rate", 0) >= meta_role]
         if not candidates:
-            return (mains[0], "tu main (sin datos)") if mains else (None, "sin candidatos")
+            return (mains[0], "es tu main (no hay datos de internet)") if mains else (None, "no encontré candidatos")
         sc, best = max(candidates)
-        why = "tus mains no son buenos aqui; " if mains else ""
-        return best, f"{why}mejor opcion, {sc:.1%} de victorias{vs_txt}"
+        why = f"tus mains no rinden bien{vs_txt}, así que " if mains else ""
+        return best, f"{why}es la mejor opción{vs_txt}: gana el {sc:.1%} de las veces"
 
     def safe_pick(self, opgg_pos, table, pickable, unavailable):
         """Campeon de la linea con buen win rate y sin counters fuertes (sus peores matchups no son malos)."""
@@ -584,25 +606,26 @@ class AutoChampSelect:
         if not best:
             return None
         _, cid, overall, worst = best
-        return cid, f"pick seguro (aun no se sabe tu rival): {overall:.1%} de victorias, su peor matchup {worst:.1%}"
+        return cid, (f"es un pick seguro (todavía no se sabe quién es tu rival): gana el {overall:.1%} de sus partidas "
+                     f"y ni contra su peor rival baja de {worst:.1%}")
 
     def do_pick(self, action, me, ctx):
         unavailable = ctx["banned"] | ctx["taken"]
         # Si tu mismo hovereaste otro campeon a mano, se respeta tu eleccion.
         intent = me.get("championPickIntent") or action.get("championId") or 0
         if intent and self.my_hover and intent != self.my_hover and intent not in unavailable:
-            choice, why = intent, "elegido por ti"
+            choice, why = intent, "lo elegiste tú"
         else:
             pickable = set(to_id_list(self.lcu.get("/lol-champ-select/v1/pickable-champion-ids")))
             try:
                 choice, why = self.choose(ctx, pickable)
             except Exception as e:
-                log(f"No pude leer estadisticas ({e}); uso tus mains.")
+                log(f"No pude leer las estadísticas de internet ({e}); uso tus mains.")
                 mains = [m for m in self.mains(ctx["opgg_pos"]) if m in pickable and m not in unavailable]
-                choice, why = (mains[0], "tu main") if mains else (None, "sin datos")
+                choice, why = (mains[0], "es tu main") if mains else (None, "no hay datos")
         if not choice:
             if action["isInProgress"]:
-                log(f"No pude decidir campeon ({why}). Elige tu a mano.")
+                log(f"No pude decidir campeón ({why}). Elige tú a mano.")
                 self.done_actions.add(action["id"])
             return
 
@@ -613,7 +636,7 @@ class AutoChampSelect:
                 self.lcu.patch(path, {"championId": choice})
                 self.my_hover = choice
                 self.view.update(hover=choice, reason=why)
-                log(f"Hover: {self.name(choice)} ({why})")
+                log(f"Pre-seleccioné a {self.name(choice)}: {why}.")
             return
 
         if not self.retry_ok(action, "elegir campeon"):
@@ -623,10 +646,10 @@ class AutoChampSelect:
         if self.cfg.get("lock_in", True):
             if not self.complete(action["id"], choice):
                 return  # se reintenta en el siguiente segundo
-            log(f"Elegido y bloqueado: {self.name(choice)} ({why})")
+            log(f"Elegí y bloqueé a {self.name(choice)}: {why}.")
         else:
             self.lcu.patch(path, {"championId": choice})
-            log(f"Seleccionado (sin bloquear): {self.name(choice)} ({why})")
+            log(f"Seleccioné a {self.name(choice)} sin bloquearlo: {why}.")
         self.my_hover = choice
         self.view.update(pick=choice, hover=choice, reason=why)
         self.done_actions.add(action["id"])
@@ -649,7 +672,7 @@ class AutoChampSelect:
             try:
                 attempt()
             except RuntimeError as e:
-                log(f"  el cliente rechazo la orden: {e}")
+                log(f"  El cliente rechazó la orden: {e}")
             time.sleep(0.4)
             if self.action_done(action_id):
                 return True
@@ -670,7 +693,7 @@ class AutoChampSelect:
         try:
             build = self.stats.build(cid, opgg_pos, vs)
         except Exception as e:
-            log(f"No pude leer runas de internet ({e}); uso las recomendadas por Riot.")
+            log(f"No pude leer las runas de internet ({e}); uso las recomendadas por Riot.")
             build = {}
         try:
             self.view["skills"] = self.skill_plan(cid, build)
@@ -758,8 +781,9 @@ class AutoChampSelect:
 
         start = ranked(build.get("starter_items"))
         # Nucleo: solo objetos completos (sin Sello Oscuro, Lagrima, etc.)
-        core = ranked([r for r in build.get("core_items") or [] if r.get("ids") and all(full(i) for i in r["ids"])],
-                      by_win=True) or ranked(build.get("core_items"), by_win=True)
+        # (se quitan los que no se compran en la tienda, como mejoras de Lagrima o el Sello Oscuro)
+        core_rows = [dict(r, ids=[i for i in r["ids"] if full(i)]) for r in build.get("core_items") or [] if r.get("ids")]
+        core = ranked([r for r in core_rows if len(r["ids"]) >= 2], by_win=True)
         boots_rows = ranked(build.get("boots"))
         boots = [r["ids"][0] for r in boots_rows]
         boot = None
@@ -778,23 +802,23 @@ class AutoChampSelect:
         cats = lambda i: set(items[i].get("categories") or [])
         if healers:
             pick_counter([i for i in pool if i in ANTIHEAL], COUNTER_FALLBACK[role]["heal"],
-                         "anticuracion (" + ", ".join(self.name(h) for h in healers[:3]) + ")")
+                         ("anticuración", "anticuración porque se curan mucho: " + ", ".join(self.name(h) for h in healers[:3])))
         if heavy_ap:
             pick_counter([i for i in pool if "SpellBlock" in cats(i) and "Boots" not in cats(i)],
-                         COUNTER_FALLBACK[role]["mr"], f"resistencia magica ({ap:g} AP)")
+                         COUNTER_FALLBACK[role]["mr"], ("resistencia mágica", f"resistencia mágica porque tienen mucho daño mágico ({ap:g} AP)"))
         if heavy_ad:
             pick_counter([i for i in pool if "Armor" in cats(i) and "Boots" not in cats(i)],
-                         COUNTER_FALLBACK[role]["armor"], f"armadura ({ad:g} AD)")
+                         COUNTER_FALLBACK[role]["armor"], ("armadura", f"armadura porque tienen mucho daño físico ({ad:g} AD)"))
 
         others = [i for i in pool if i not in used][:6]
         blocks = []
         if start: blocks.append(("Inicio", list(start[0]["ids"]) + ([2055] if ok(2055) else [])))
         main = core_ids[:1] + ([boot] if boot else []) + core_ids[1:]
         if main: blocks.append(("Nucleo" + (f" (vs {self.name(vs)})" if vs else ""), main))
-        if counter: blocks.append(("Contra su equipo: " + ", ".join(why), counter))
+        if counter: blocks.append(("Contra su equipo: " + ", ".join(w[0] for w in why), counter))
         if others: blocks.append(("Otros buenos", others))
         if not blocks:
-            log("No encontre objetos para este campeon.")
+            log("No encontré objetos para este campeón.")
             return
 
         title = f"LoL Auto - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
@@ -813,8 +837,15 @@ class AutoChampSelect:
         self.view["items_note"] = f"Enemigos: {ap:g} AP · {ad:g} AD" + (
             f" · curan: {', '.join(self.name(h) for h in healers)}" if healers else "")
         names = lambda ids: ", ".join(items[i]["name"] for i in ids)
-        log(f"Objetos para {self.name(cid)}: {names(main)}"
-            + (f" | contra su equipo: {names(counter)}" if counter else ""))
+        summary = (tuple(main), tuple(counter))
+        if getattr(self, "_items_logged", None) != summary:   # solo se avisa si el set cambia
+            first = getattr(self, "_items_logged", None) is None or self._items_logged[0] != tuple(main)
+            self._items_logged = summary
+            if first:
+                log(f"Set de objetos listo en la tienda: {names(main)}."
+                    + (f" Contra su equipo: {names(counter)} ({'; '.join(w[1] for w in why)})." if counter else ""))
+            elif counter:
+                log(f"Ajusté el set contra su equipo: {names(counter)} ({'; '.join(w[1] for w in why)}).")
 
     def skill_plan(self, cid, build):
         """Orden de subida de habilidades mas usado (op.gg) para los 18 niveles, con iconos."""
@@ -839,6 +870,16 @@ class AutoChampSelect:
                  for s in d.get("spells") or []}
         return {"order": order, "priority": priority, "icons": icons}
 
+    def spell_name(self, sid):
+        """Nombre del hechizo como lo muestra tu cliente (en tu idioma)."""
+        if not getattr(self, "_spell_names", None):
+            try:
+                self._spell_names = {x["id"]: x["name"] for x in
+                                     self.lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []}
+            except Exception:
+                self._spell_names = {}
+        return self._spell_names.get(sid) or SPELL_NAMES.get(sid, str(sid))
+
     def set_spells(self, build, opgg_pos):
         second = None
         for row in build.get("summoner_spells") or []:
@@ -855,7 +896,7 @@ class AutoChampSelect:
         d, f = (second, FLASH) if key == "F" else (FLASH, second)
         self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"spell1Id": d, "spell2Id": f})
         self.view["spells"] = [d, f]
-        log(f"Hechizos: D = {SPELL_NAMES.get(d, d)}, F = {SPELL_NAMES.get(f, f)}")
+        log(f"Hechizos: {self.spell_name(d)} en la D y {self.spell_name(f)} en la F.")
 
     def best_rune_page(self, build):
         rows = build.get("runes") or []
@@ -882,12 +923,12 @@ class AutoChampSelect:
 
     def set_runes(self, cid, opgg_pos, vs, build):
         page = self.best_rune_page(build)
-        source = (f"mejor win rate {page['wr']:.1%}" + (f" vs {self.name(vs)}" if vs else "")) if page else None
+        source = (f"las que más ganan{(' contra ' + self.name(vs)) if vs else ''}: {page['wr']:.1%}") if page else None
         if not page:
             page = self.riot_recommended(cid, opgg_pos)
             source = "recomendadas por Riot"
         if not page:
-            log("No encontre runas para este campeon.")
+            log("No encontré runas para este campeón.")
             return
         page.pop("wr", None)
         page.update(name=f"AUTO {self.name(cid)}"[:25], current=True)
@@ -907,7 +948,7 @@ class AutoChampSelect:
         self.lcu.post("/lol-perks/v1/pages", page)
         self.view.update(runes={"primary": page["primaryStyleId"], "sub": page["subStyleId"],
                                 "perks": page["selectedPerkIds"]}, rune_source=source)
-        log(f"Runas puestas para {self.name(cid)} ({source}).")
+        log(f"Puse las runas de {self.name(cid)}: {source}.")
 
 
 # ---------------------------------------------------------------- main

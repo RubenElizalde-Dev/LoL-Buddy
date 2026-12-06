@@ -291,7 +291,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         # el icono nunca se guarda en cache (si cambia, la ventana y la barra de tareas lo ven al momento)
         cache = "max-age=86400" if ctype.startswith("image/") and ctype != "image/x-icon" else "no-store"
-        self.send_header("Cache-Control", cache)
+        if "Cache-Control" not in (headers or {}):
+            self.send_header("Cache-Control", cache)
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -315,6 +316,17 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/favicon.ico" and os.path.exists(ICON_PATH):
                 with open(ICON_PATH, "rb") as f:
                     return self.send(200, f.read(), "image/x-icon")
+            if u.path.startswith("/icon-") and u.path.endswith(".png"):
+                png = icon_png(int(u.path[6:-4] or 0)) if u.path[6:-4].isdigit() else None
+                if png:
+                    return self.send(200, png, "image/png", {"Cache-Control": "no-store"})
+                return self.send(404, b"")
+            if u.path == "/manifest.json":
+                man = {"name": "LoL Buddy", "short_name": "LoL Buddy", "display": "standalone",
+                       "background_color": "#05080f", "theme_color": "#05080f",
+                       "icons": [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"}
+                                 for n in (48, 64, 128, 256)]}
+                return self.send(200, json.dumps(man).encode(), "application/manifest+json")
             if u.path == "/api/state":
                 return self.json(APP.state(int((q.get("since") or ["0"])[0])))
             if u.path == "/api/static":
@@ -373,6 +385,19 @@ class Server(ThreadingHTTPServer):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+
+def icon_png(size):
+    """PNG de ese tamano sacado de icono.ico (para que la ventana y la barra de tareas se vean nitidas)."""
+    import struct
+    with open(ICON_PATH, "rb") as f:
+        data = f.read()
+    count = struct.unpack_from("<H", data, 4)[0]
+    for i in range(count):
+        w, _h, _c, _r, _p, _b, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        if (w or 256) == size:
+            return data[offset:offset + length]
+    return None
 
 
 def open_window(url):

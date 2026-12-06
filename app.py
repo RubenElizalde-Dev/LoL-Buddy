@@ -229,6 +229,7 @@ class App:
                     fake.advance()
                     if fake.done:
                         break
+                    bot.tick()        # que la interfaz vea al instante lo que acaba de pasar
                     time.sleep(0.8)
                 time.sleep(1.5)   # que se vea "Simulación terminada" un momento
                 L.log("--- Simulación terminada. ---")

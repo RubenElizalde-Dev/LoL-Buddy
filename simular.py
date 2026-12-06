@@ -88,15 +88,55 @@ class FakeLCU:
         pool = [c for c in lane_pool(self._stats(), lane) if c not in self._used()]
         return random.choice(pool) if pool else random.choice([c for c in self.all_ids if c not in self._used()])
 
+    def _opponent(self, cell):
+        """Campeon ya bloqueado del rival de linea de esa celda (o None si aun no elige)."""
+        if cell >= 5:
+            lane = self.enemy_lane[cell]
+            mine = next(c for c in range(5) if self.ally_lane[c] == lane)
+            if mine == self.my_cell:
+                return self.pick["championId"] if self.pick["completed"] else None
+        else:
+            lane = self.ally_lane[cell]
+            mine = next(c for c in range(5, 10) if self.enemy_lane[c] == lane)
+        return self.champ.get(mine) if mine in self.locked else None
+
+    def _best_for(self, lane, cell):
+        """Como elegiria un buen jugador: counter de su rival de linea si ya eligio;
+        si no, uno de los mas fuertes de su linea. Un poco de azar entre los 3 mejores."""
+        st = self._stats()
+        opos = L.LCU_TO_OPGG[lane.upper()]
+        used = self._used() - {self.champ.get(cell)}
+        try:
+            table = st.lane_table(opos)
+        except Exception:
+            table = {}
+        scores = {c: L.smooth(v["win_rate"] * v["play"], v["play"]) for c, v in table.items()
+                  if v.get("role_rate", 0) >= 0.5 and v.get("play", 0) >= 1000 and c not in used}
+        why = "de los más fuertes de su línea"
+        opp = self._opponent(cell)
+        if opp:
+            try:
+                rows = st.counters(opp, opos)   # win = partidas que gano el rival contra cada campeon
+            except Exception:
+                rows = []
+            counter = {r["champion_id"]: L.smooth(r["play"] - r["win"], r["play"]) for r in rows
+                       if r["champion_id"] in scores and r.get("play", 0) >= 100}
+            if counter:
+                scores, why = counter, f"counter de {self.name(opp)}"
+        if not scores:
+            return self._random_for(lane), "al azar"
+        best = sorted(scores, key=scores.get, reverse=True)[:3]
+        return random.choice(best), why
+
     def _setup_draft(self):
         """Al empezar: hovers de tus aliados y los baneos que haran los demas."""
         try:
-            top = [c for c, _ in self._stats().most_banned()[:30]]
+            top = [c for c, _ in self._stats().most_banned()[:16]]   # se banea lo mas peligroso
         except Exception:
             top = list(self.all_ids)
         for c in range(5):
             if c != self.my_cell:
-                self.champ[c] = self._random_for(self.ally_lane[c])
+                self.champ[c] = self._best_for(self.ally_lane[c], c)[0]   # lo que piensa elegir
         pool = [c for c in top if c not in self.champ.values()]
         random.shuffle(pool)
         self.ally_bans = pool[:5]       # 5 por si tu baneo coincide con uno (quedan 4 + el tuyo)
@@ -129,10 +169,10 @@ class FakeLCU:
             if self.ticks >= self.TICKS_TURN:
                 for c in others:
                     if c not in self.locked:
-                        if c >= 5:
-                            self.champ[c] = self._random_for(self.enemy_lane[c])
-                            if self.enemy_lane[c] == self.pos:
-                                print(f"\n   >> Tu rival de linea eligio a {self.name(self.champ[c])}.\n")
+                        lane = self.enemy_lane[c] if c >= 5 else self.ally_lane[c]
+                        self.champ[c], why = self._best_for(lane, c)
+                        if c >= 5 and lane == self.pos:
+                            print(f"\n   >> Tu rival de linea eligio a {self.name(self.champ[c])} ({why}).\n")
                         self.locked.add(c)
             if all(c in self.locked or (c == self.my_cell and self.pick["completed"]) for c in cells):
                 if self.my_cell in cells:

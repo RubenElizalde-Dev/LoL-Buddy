@@ -401,7 +401,8 @@ class AutoChampSelect:
         self.view.update(
             stage=stage, ally_bans=dedup(ally_bans), enemy_bans=dedup(enemy_bans),
             lane=opgg_pos or "BLIND", timer=timer_phase,
-            allies=[{"id": p.get("championId") or p.get("championPickIntent") or 0,
+            # Solo campeones ya bloqueados (lo que alguien solo "mira" confunde)
+            allies=[{"id": p.get("championId") or 0,
                      "me": p["cellId"] == cell, "lane": LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper())}
                     for p in s["myTeam"]],
             enemies=[p.get("championId") or 0 for p in s.get("theirTeam", [])],

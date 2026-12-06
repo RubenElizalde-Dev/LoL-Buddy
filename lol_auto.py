@@ -528,7 +528,12 @@ class AutoChampSelect:
                 log(f"  No elijo a {', '.join(self.name(m) for m in skipped)}{vs_txt} (lo marcaste para evitar).")
 
         if not vs:
-            # First pick o el rival aun no elige: tu main (si quieres) o un pick seguro.
+            # First pick o el rival aun no elige: tus picks seguros (pestana First pick),
+            # si no hay, tu main (si quieres) o un pick seguro automatico.
+            mine = [self.champ_by_name.get(norm(n)) for n in (self.cfg.get("first_pick") or {}).get(opgg_pos, [])]
+            mine = [c for c in mine if c and c in pickable and c not in unavailable]
+            if mine:
+                return mine[0], "tu pick seguro de First pick (aun no se sabe tu rival)"
             mode = self.cfg.get("primer_pick", "main")
             if mode != "safe" and mains:
                 return mains[0], "tu main (aun no se sabe tu rival)"

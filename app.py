@@ -45,6 +45,7 @@ DEFAULT_CONFIG = {
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "auto_update": True, "primer_pick": "main",
+    "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
@@ -177,6 +178,9 @@ class App:
                     names = [str(n) for n in (changes["mains"].get(lane) or [])][:3]
                     mains[lane] = names
                 self.cfg["mains"] = mains
+            if "first_pick" in changes:
+                self.cfg["first_pick"] = {lane: [str(n) for n in ((changes["first_pick"] or {}).get(lane) or [])][:3]
+                                          for lane in LANES}
             if "evitar" in changes:
                 self.cfg["evitar"] = {str(k): [str(e) for e in v][:10]
                                       for k, v in (changes["evitar"] or {}).items() if v}

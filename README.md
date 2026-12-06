@@ -7,7 +7,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 ## Qué hace
 
 - **Acepta la partida** en cuanto aparece.
-- **Banea** al campeón más baneado del parche **de tu línea** (según op.gg), o el más baneado general si no hay línea. Nunca banea a tus mains ni lo que haya seleccionado un aliado.
+- **Banea** al campeón más baneado del parche **de tu línea** (según op.gg), o el más baneado general si no hay línea. Nunca banea a tus mains ni a tus first picks (de ninguna línea), ni lo que haya seleccionado un aliado.
 - **Elige campeón** según tu línea y tu rival de línea:
   - Si uno de tus **mains** (máx. 5 por línea) tiene buen win rate en esa partida, elige ese.
   - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).

@@ -286,6 +286,13 @@ class AutoChampSelect:
                 log(f"  (aviso) no reconozco el main '{n}' en config.json")
         return out
 
+    def my_champions(self):
+        """Todos tus mains y first picks de todas las lineas (nunca se banean)."""
+        out = set(self.mains())
+        for names in (self.cfg.get("first_pick") or {}).values():
+            out |= {self.champ_by_name.get(norm(n)) for n in names or []} - {None}
+        return out
+
     def avoided(self, main_id, enemy_id):
         """True si marcaste que no quieres jugar ese main contra ese rival."""
         if not enemy_id:
@@ -461,7 +468,7 @@ class AutoChampSelect:
         first = self.attempts[action["id"]] == 1
         if first:
             time.sleep(self.cfg.get("ban_delay_seconds", 1.5))
-        protect = set(self.mains(ctx["opgg_pos"])) | ctx["ally_intent"] | ctx["banned"] | ctx["taken"]
+        protect = self.my_champions() | ctx["ally_intent"] | ctx["banned"] | ctx["taken"]
         try:
             ranking = self.stats.most_banned()
         except Exception as e:

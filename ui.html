@@ -393,6 +393,11 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .setup p{color:var(--muted);font-size:13px;line-height:1.5}
 .setup .act{display:flex;gap:10px;align-items:center;margin-left:auto;flex:none}
 .btn.ghost{border-color:var(--faint);color:var(--muted);background:none}
+.reset{display:flex;align-items:center;gap:10px}
+.reset .ask{display:none;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.reset .ask span{font-size:12.5px;color:var(--muted);max-width:280px;text-align:right}
+.reset.asking #resetBtn{display:none}
+.reset.asking .ask{display:flex}
 .spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(10,200,185,.25);border-top-color:var(--teal);animation:sp 1s linear infinite;display:inline-block;vertical-align:middle;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .pulse{animation:pulse 1s infinite alternate}
@@ -706,7 +711,12 @@ main{container:main / inline-size;min-width:0}
 
   <!-- ======== AJUSTES ======== -->
   <section class="page" id="p-settings">
-    <div class="head"><div><h1 class="goldtxt">Ajustes</h1><p>Los cambios se guardan solos.</p></div></div>
+    <div class="head"><div><h1 class="goldtxt">Ajustes</h1><p>Los cambios se guardan solos.</p></div>
+      <div class="reset" id="resetBox">
+        <button class="btn ghost" id="resetBtn" title="Vuelve los ajustes a como venian al descargar la app">Restablecer</button>
+        <div class="ask" id="resetAsk"><span>¿Volver a los ajustes de fábrica? Tus mains y first picks no se tocan.</span>
+          <button class="btn" id="resetYes">Sí, restablecer</button><button class="btn ghost" id="resetNo">Cancelar</button></div>
+      </div></div>
     <div class="sgrid">
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
       <div class="card pad"><h3>Decisiones</h3>
@@ -807,7 +817,9 @@ const TOGGLES = [
   {k:"auto_runes", n:"Runas", s:"Las de mejor win rate contra tu rival"},
   {k:"auto_items", n:"Objetos", s:"Set en la tienda segun tu campeon y el equipo enemigo"},
   {k:"auto_spells", n:"Hechizos", s:"Flash donde elijas (D o F) y el mejor en la otra"},
+  {k:"skin_aleatoria", n:"Skin al azar", s:"Al bloquear, pongo una de tus skins de ese campeon al azar"},
   {k:"dar_opciones", n:"Darte 3 opciones", s:"Antes de banear y de elegir; si no eliges a tiempo, tomo la mejor"},
+  {k:"avisar_al_elegir", n:"Avisarme para elegir", s:"Pongo la ventana encima de todo y suena un aviso cuando te toca elegir"},
 ];
 
 const $ = s => document.querySelector(s);
@@ -860,8 +872,10 @@ $("#simBtn").onclick = async () => {
 // 3 opciones (ban o pick): eliges una; si no, a los X s tomo la mejor
 function renderChoice(c){
   const box = $("#choice");
-  if(!c){ box.classList.remove("on"); S.choiceEnd = 0; return; }
+  if(!c){ box.classList.remove("on"); S.choiceEnd = 0; S.choiceKey = null; return; }
   box.classList.add("on");
+  const key = c.kind + c.options.map(o=>o.id).join(",");
+  if(key !== S.choiceKey){ S.choiceKey = key; if(!c.picked) choiceAlert(); }
   // lo que elegiste se mantiene aunque el servidor aun no lo haya recibido
   const picked = c.picked || (c.options.some(o=>o.id===S.choicePicked) ? S.choicePicked : null);
   box.classList.toggle("done", !!picked);
@@ -876,6 +890,22 @@ function renderChoice(c){
   S.choiceEnd = picked ? 0 : Date.now() + (c.left||0)*1000;
   S.choicePicked = picked;
   drawChoiceTimer();
+}
+// Te toca elegir: se muestra En vivo (aunque estes en otra pestana) y suena un aviso
+function choiceAlert(){
+  if(S.cfg && S.cfg.avisar_al_elegir === false) return;
+  $("#modal").classList.remove("on");
+  const live = document.querySelector('nav button[data-p="live"]'); if(live) live.click();
+  try{
+    const ac = S.audio || (S.audio = new (window.AudioContext||window.webkitAudioContext)());
+    if(ac.state === "suspended") ac.resume();
+    [[784,0],[1047,.13]].forEach(([f,t])=>{   // dos notas cortas, suaves
+      const o = ac.createOscillator(), g = ac.createGain(), at = ac.currentTime + t;
+      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.22, at+.02); g.gain.exponentialRampToValueAtTime(.001, at+.35);
+      o.start(at); o.stop(at+.4);
+    });
+  }catch(e){}
 }
 function drawChoiceTimer(){
   if(!$("#choice").classList.contains("on")) return;
@@ -1220,6 +1250,15 @@ document.addEventListener("input", e => {
 });
 $("#firstPick").onchange = async e => { await saveCfg({primer_pick:e.target.value}); renderFirst();
   toast(e.target.value==="safe" ? "Sin rival: pick seguro" : "Sin rival: tu main (o pick seguro si no tienes)"); };
+$("#resetBtn").onclick = () => $("#resetBox").classList.add("asking");
+$("#resetNo").onclick = () => $("#resetBox").classList.remove("asking");
+$("#resetYes").onclick = async () => {
+  const r = await api("/api/reset_settings", {});
+  $("#resetBox").classList.remove("asking");
+  if(!r || !r.config){ toast("No se pudo restablecer"); return; }
+  S.cfg = r.config; renderSettings(); renderFirst(); renderMains(); renderWizard();
+  toast("Ajustes restablecidos");
+};
 $("#rank").onchange = async e => { await saveCfg({rango_estadisticas:e.target.value}); toast("Rango cambiado"); };
 
 /* ---------- actualizacion (solo si el usuario pulsa el boton) ---------- */

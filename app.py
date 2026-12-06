@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.2"
+VERSION = "1.9.3"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -49,7 +49,7 @@ DEFAULT_CONFIG = {
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "primer_pick": "main", "tutorial_visto": False,
     "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
-    "dar_opciones": True, "opciones_segundos": 10,
+    "dar_opciones": True, "opciones_segundos": 10, "avisar_al_elegir": True, "skin_aleatoria": True,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -58,7 +58,7 @@ EDITABLE = {
     "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "tutorial_visto": bool, "primer_pick": str, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
-    "dar_opciones": bool, "opciones_segundos": float,
+    "dar_opciones": bool, "opciones_segundos": float, "avisar_al_elegir": bool, "skin_aleatoria": bool,
 }
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
@@ -215,6 +215,17 @@ class App:
                 self.bot.stats = L.Stats(self.cfg["rango_estadisticas"])
             self.cfg["activo"] = self.running
             write_config(self.cfg)
+
+    def reset_settings(self):
+        """Vuelve la pestana Ajustes a como venia al descargar la app.
+        No toca tus mains, first picks ni campeones a evitar."""
+        keys = [k for k in EDITABLE if k != "tutorial_visto"] + ["flash_tecla", "min_partidas", "min_role_rate"]
+        self.save_config({k: json.loads(json.dumps(DEFAULT_CONFIG[k])) for k in keys if k in EDITABLE or k == "flash_tecla"})
+        with self.lock:
+            for k in ("min_partidas", "min_role_rate"):
+                self.cfg[k] = DEFAULT_CONFIG[k]
+            write_config(self.cfg)
+        L.log("Ajustes restablecidos a los de fábrica (tus mains y first picks no se tocaron).")
 
     def set_running(self, value):
         self.running = bool(value)
@@ -376,6 +387,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/config":
                 APP.save_config(data)
                 return self.json({"ok": True, "config": APP.cfg})
+            if self.path == "/api/reset_settings":
+                APP.reset_settings()
+                return self.json({"ok": True, "config": APP.cfg})
             if self.path == "/api/update":
                 return self.json(start_update())
             if self.path == "/api/running":
@@ -473,6 +487,29 @@ def window_icon_loop():
         return True
 
     each_cb = proc(each)
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    u.SetWindowPos.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    raised = None     # opciones por las que ya se trajo la ventana al frente
+    on_top = False
+
+    def bring_to_front(hwnd):
+        """Pone la ventana encima de todo (tambien del cliente de League) y le da el foco."""
+        if u.IsIconic(hwnd):
+            u.ShowWindow(hwnd, 9)                                  # SW_RESTORE
+        u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x43)                 # HWND_TOPMOST, sin mover ni cambiar tamano
+        # Windows solo deja tomar el foco a quien ya lo tiene: nos "pegamos" a esa ventana un momento
+        fg = u.GetForegroundWindow()
+        me_t = ctypes.windll.kernel32.GetCurrentThreadId()
+        fg_t = u.GetWindowThreadProcessId(fg, None) if fg else 0
+        if fg_t and fg_t != me_t:
+            u.AttachThreadInput(me_t, fg_t, True)
+        u.BringWindowToTop(hwnd)
+        u.SetForegroundWindow(hwnd)
+        if fg_t and fg_t != me_t:
+            u.AttachThreadInput(me_t, fg_t, False)
+
     while True:
         try:
             found.clear()
@@ -492,16 +529,33 @@ def window_icon_loop():
                     u.SendMessageW(hwnd, WM_SETICON, 1, big)
                 if small and u.SendMessageW(hwnd, WM_GETICON, 0, 0) != small:
                     u.SendMessageW(hwnd, WM_SETICON, 0, small)
+            # Te toca elegir entre 3 opciones: la ventana se pone encima de todo para que lo veas.
+            bot = APP.sim_bot or APP.bot if APP else None
+            ch = (bot.view.get("choice") if bot else None) or None
+            waiting = bool(ch and not ch.get("picked"))
+            if waiting and APP.cfg.get("avisar_al_elegir", True):
+                key = (ch["kind"], tuple(o["id"] for o in ch["options"]))
+                if key != raised and found:
+                    raised = key
+                    on_top = True
+                    for hwnd in found:
+                        bring_to_front(hwnd)
+            elif not waiting:
+                raised = None
+                if on_top:   # ya elegiste: deja de estar siempre encima
+                    on_top = False
+                    for hwnd in found:
+                        u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x13)  # HWND_NOTOPMOST, sin activar
         except Exception:
             pass
-        time.sleep(2)
+        time.sleep(0.5)
 
 
 def open_window(url):
     exe = preflight.find_browser()
     profile = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "LoLAutoChampSelect", "ventana")
     if exe:
-        subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880",
+        subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880", "--autoplay-policy=no-user-gesture-required",
                           f"--user-data-dir={profile}", "--no-first-run"])
         return
     webbrowser.open(url)

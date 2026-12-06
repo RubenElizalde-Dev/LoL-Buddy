@@ -65,6 +65,8 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
 | `dar_opciones` | `true` = te muestra 3 opciones antes de banear y de elegir |
 | `opciones_segundos` | Segundos para elegir una de las 3 opciones antes de tomar la mejor (por defecto 10) |
+| `avisar_al_elegir` | `true` = cuando te toca elegir, la ventana se pone encima de todo y suena un aviso |
+| `skin_aleatoria` | `true` = al bloquear tu campeón, pone una de tus skins de ese campeón al azar |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
 

@@ -21,6 +21,7 @@ import re
 import ssl
 import subprocess
 import sys
+import random
 import threading
 import time
 import urllib.error
@@ -259,6 +260,7 @@ class AutoChampSelect:
         self._items_logged = None
         self.announced = False
         self._prefetched = set()      # (rival, linea) cuyos counters ya se descargaron
+        self.skin_for = None          # campeon al que ya le pusimos skin
         self.seat = None              # (celda, linea) que tenias; si cambia es que intercambiaste
         self.last_reason = None
         self.phase_end = None         # cuando se acaba tu turno segun el reloj del cliente
@@ -539,6 +541,8 @@ class AutoChampSelect:
             elif a["type"] == "pick" and self.cfg.get("auto_pick", True):
                 self.do_pick(a, me, ctx)
 
+        if my_locked and me.get("championId") and self.cfg.get("skin_aleatoria", True):
+            self.random_skin(me)
         if me.get("championId"):
             pick_pending = any(a["type"] == "pick" and a["id"] not in self.done_actions for a in my_actions)
             # Runas, hechizos y objetos SI van a internet (necesitan los datos de tu linea), pero si tu
@@ -548,6 +552,33 @@ class AutoChampSelect:
                 self.set_loadout(me["championId"], opgg_pos, enemies)
                 if self.cfg.get("auto_items", True):
                     self.update_items(me["championId"], opgg_pos, enemies)
+
+    def random_skin(self, me):
+        """Ya bloqueaste: pone una skin al azar de las que tienes de ese campeon (una vez)."""
+        cid = me["championId"]
+        if self.skin_for == cid:
+            return
+        current = me.get("selectedSkinId") or 0
+        if current and current != cid * 1000:
+            self.skin_for = cid   # ya elegiste una skin a mano: se respeta
+            return
+        try:
+            carousel = self.lcu.get("/lol-champ-select/v1/skin-carousel-skins") or []
+        except Exception as e:
+            log(f"No pude leer tus skins ({e}).")
+            self.skin_for = cid
+            return
+        if not any(s.get("championId") == cid for s in carousel):
+            return   # el cliente aun no carga el carrusel de este campeon: se intenta en el siguiente segundo
+        self.skin_for = cid
+        owned = [s for s in carousel if s.get("championId") == cid and s.get("unlocked")
+                 and not s.get("isBase") and not s.get("disabled")]
+        if not owned:
+            log(f"No tienes skins de {self.name(cid)}: se queda la normal.")
+            return
+        skin = random.choice(owned)
+        self.lcu.patch("/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin["id"]})
+        log(f"Skin al azar: {skin.get('name') or skin['id']} (tienes {len(owned)} de {self.name(cid)}).")
 
     def prefetch_counters(self, enemies):
         """Descarga de fondo los counters del rival de CADA linea: si te cambian de linea

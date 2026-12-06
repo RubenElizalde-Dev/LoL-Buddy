@@ -55,6 +55,8 @@ class FakeLCU:
         self.pick = {"id": 2, "championId": 0, "completed": False}   # tu pick
         self.ignored_bans = 0
         self.spells = None
+        self.skin = 0                   # skin que te puso LoL Buddy
+        self._skins = {}
         self.rune_page = None
         self.item_sets = None
         all_ids = [c["id"] for c in real.get("/lol-game-data/assets/v1/champion-summary.json") or []]
@@ -209,12 +211,26 @@ class FakeLCU:
             return {"step": 3, "title": "Preparándose para la partida", "text": "Runas, hechizos y objetos listos."}
         return {"step": 4, "title": "Simulación terminada", "text": "Así funcionaría en una partida de verdad."}
 
+    def _carousel(self):
+        """Como el carrusel del cliente: las skins del campeon que bloqueaste; tienes la mitad (al azar)."""
+        cid = self.pick["championId"]
+        if not self.pick["completed"] or not cid:
+            return []
+        if cid not in self._skins:
+            data = self.real.get(f"/lol-game-data/assets/v1/champions/{cid}.json") or {}
+            self._skins[cid] = [{"championId": cid, "id": sk["id"], "name": sk.get("name"),
+                                 "isBase": sk.get("isBase", sk["id"] == cid * 1000), "disabled": False,
+                                 "unlocked": sk.get("isBase", False) or random.random() < 0.5}
+                                for sk in data.get("skins") or []]
+        return self._skins[cid]
+
     def session(self):
         my_team = []
         for c in range(5):
             p = {"cellId": c, "assignedPosition": self.ally_lane[c], "championId": 0, "championPickIntent": 0}
             if c == self.my_cell:
                 p["championPickIntent"] = self.pick["championId"]
+                p["selectedSkinId"] = self.skin or self.pick["championId"] * 1000
                 if self.pick["completed"]:
                     p["championId"] = self.pick["championId"]
             else:
@@ -278,8 +294,13 @@ class FakeLCU:
                 act["completed"] = True
             return None
         if path == "/lol-champ-select/v1/session/my-selection":
-            self.spells = body
+            if body and "selectedSkinId" in body:
+                self.skin = body["selectedSkinId"]
+            else:
+                self.spells = body
             return None
+        if path == "/lol-champ-select/v1/skin-carousel-skins":
+            return self._carousel()
         if path.startswith("/lol-item-sets/"):
             if method == "PUT":
                 self.item_sets = body

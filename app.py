@@ -121,11 +121,11 @@ class App:
                       for i in (self.lcu.get("/lol-game-data/assets/v1/items.json") or [])},
         }
         # lineas de cada campeon (op.gg) para filtrar en el selector: su linea principal
-        # y las que juega de verdad (>= 22 % de sus partidas; asi Viktor no sale de ADC)
+        # y las que juega de verdad (>= 35 % de sus partidas; asi Viktor no sale de ADC)
         def real_lanes(c):
             pos = sorted(c.get("positions") or [], key=lambda p: -(p.get("stats") or {}).get("role_rate", 0))
             return [p["name"] for i, p in enumerate(pos)
-                    if i == 0 or (p.get("stats") or {}).get("role_rate", 0) >= 0.22]
+                    if i == 0 or (p.get("stats") or {}).get("role_rate", 0) >= 0.35]
         try:
             lanes = {c["id"]: real_lanes(c) for c in self.bot.stats.all_champions()}
         except Exception as e:

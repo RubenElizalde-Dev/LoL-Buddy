@@ -257,6 +257,18 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .rng output{font:600 13px "Segoe UI";color:var(--gold-hi)}
 input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--gold) var(--p,50%),#1b2436 var(--p,50%));outline:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--gold-hi);border:3px solid var(--gold-lo);box-shadow:0 0 10px rgba(200,170,110,.6);cursor:pointer}
+.sprio{display:flex;align-items:center;gap:10px;margin:4px 0 14px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.sprio .ab{display:flex;align-items:center;gap:8px;color:var(--gold-hi);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:none}
+.sprio .ab img{width:34px;height:34px;border-radius:6px;border:1px solid var(--gold)}
+.sprio .gt{color:var(--gold);font-size:16px}
+.sgrid2{display:grid;grid-template-columns:44px repeat(18,minmax(0,1fr));gap:3px;align-items:center}
+.sgrid2 .h{font-size:10px;color:var(--muted);text-align:center}
+.sgrid2 .k{display:flex;align-items:center;gap:6px}
+.sgrid2 .k img{width:26px;height:26px;border-radius:5px;border:1px solid var(--line2)}
+.sgrid2 .k b{font-size:11px;color:var(--gold-hi)}
+.sgrid2 .c{height:24px;border-radius:4px;background:rgba(255,255,255,.03);display:grid;place-items:center;font:600 11px "Segoe UI";color:#05080f}
+.sgrid2 .c.on{background:linear-gradient(180deg,var(--gold-hi),var(--gold));box-shadow:0 0 8px rgba(200,170,110,.35)}
+.sgrid2 .c.on.r{background:linear-gradient(180deg,#7ff3e8,var(--teal))}
 .iblocks{display:flex;flex-wrap:wrap;gap:18px 26px;margin-top:4px}
 .iblock small{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;max-width:340px}
 .iblock .row{display:flex;gap:6px}
@@ -300,6 +312,51 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 @keyframes sp{to{transform:rotate(360deg)}}
 .pulse{animation:pulse 1s infinite alternate}
 @keyframes pulse{to{box-shadow:0 0 0 6px rgba(10,200,185,.0),0 0 26px rgba(10,200,185,.6)}}
+
+/* ---------- guia: como disfrutar mejor la app ---------- */
+.guide-btn{margin-top:8px;width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;text-align:left;
+  font-size:12px;line-height:1.3;color:var(--gold-hi);border:1px dashed var(--line2);background:rgba(200,170,110,.05);transition:.2s}
+.guide-btn svg{width:18px;height:18px;flex:none;color:var(--gold)}
+.guide-btn:hover{background:rgba(200,170,110,.12);border-style:solid}
+.wiz{position:fixed;inset:0;background:rgba(2,4,9,.78);backdrop-filter:blur(8px);display:none;place-items:center;z-index:15}
+.wiz.on{display:grid;animation:fade .25s}
+.wcard{width:min(900px,94vw);max-height:90vh;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.wtop{padding:22px 28px 0;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.wtop small{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.wdots{display:flex;gap:6px}
+.wdots i{width:26px;height:4px;border-radius:4px;background:#1b2436;transition:.3s}
+.wdots i.on{background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));box-shadow:0 0 10px rgba(200,170,110,.5)}
+.wbody{padding:14px 28px 8px;overflow:auto;flex:1}
+.wbody h2{font-size:26px;letter-spacing:.08em;margin:4px 0 8px}
+.wbody p.lead{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 16px;max-width:720px}
+.wfoot{padding:14px 28px 22px;display:flex;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.05)}
+.wfoot .sp{flex:1}
+.wfoot .skip{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.wfoot .skip:hover{color:var(--gold-hi)}
+.wlist{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin:6px 0 4px}
+.wlist div{display:flex;gap:10px;font-size:13px;line-height:1.45;color:var(--text)}
+.wlist b{color:var(--gold-hi);font-weight:600}
+.wlist svg{width:18px;height:18px;flex:none;color:var(--teal);margin-top:1px}
+.wlane{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.wlane:last-child{border-bottom:0}
+.wlane .ln{display:flex;align-items:center;gap:10px;width:120px;flex:none;font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--gold-hi)}
+.wlane .ln svg{width:28px;height:28px;color:var(--gold)}
+.wchips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wchip{position:relative;width:46px;height:46px;border-radius:8px;overflow:hidden;border:1px solid var(--line2)}
+.wchip img{width:100%;height:100%;display:block}
+.wchip button{position:absolute;inset:0;background:rgba(5,8,15,.7);color:#ffb3bf;font-size:16px;opacity:0;transition:.15s}
+.wchip:hover button{opacity:1}
+.wadd{width:46px;height:46px;border-radius:8px;border:1px dashed var(--line2);color:var(--gold);font-size:22px;transition:.15s}
+.wadd:hover{border-color:var(--gold);background:rgba(200,170,110,.08)}
+.wempty{font-size:12px;color:var(--muted);margin-left:4px}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px}
+.wsec{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin:18px 0 4px}
+.wend{text-align:center;padding:40px 0 24px}
+.wend .big{font-size:64px;letter-spacing:.14em;font-weight:700;margin:8px 0 10px;animation:endglow 2.2s ease-in-out infinite}
+@keyframes endglow{50%{filter:drop-shadow(0 0 18px rgba(200,170,110,.55))}}
+.wend p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 auto;max-width:520px}
+.credits{font-size:10.5px;line-height:1.5;letter-spacing:.06em;color:var(--muted);text-align:center}
+.credits b{color:var(--gold-hi);font-weight:600}
 </style>
 </head>
 <body>
@@ -322,6 +379,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
     <button data-p="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ajustes</button>
     <button data-p="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Registro</button>
   </nav>
+  <button class="guide-btn" id="guideBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>Cómo disfrutar mejor la app</button>
 
   <div class="spacer"></div>
 
@@ -337,6 +395,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
     <div><b id="meName">Sin conexion</b><small><span class="dot" id="meDot"></span><span id="meSub">Abre el cliente de League</span></small></div>
   </div>
   <div class="ver"><span id="ver"></span>
+    <div class="credits">Creada por tu amigo <b>Kodda</b><br>(Ruben Elizalde)</div>
     <button class="upd" id="updBtn" style="display:none"></button></div>
 </aside>
 
@@ -402,6 +461,11 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
         </div>
         <div class="rsrc" id="rSrc"></div>
       </div>
+    </div>
+
+    <div class="card pad" style="margin-top:18px">
+      <h3>Orden de habilidades</h3>
+      <div id="skills"><div style="color:var(--muted);font-size:13px">Aparece al elegir campeon: que habilidad subir en cada nivel.</div></div>
     </div>
 
     <div class="card pad" style="margin-top:18px">
@@ -477,6 +541,14 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
   <div class="card picker">
     <div class="top"><b id="pickTitle" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap"></b><input id="search" placeholder="Buscar campeon..." autocomplete="off"><button class="btn" id="closeModal">Cerrar</button></div>
     <div class="grid" id="grid"></div>
+  </div>
+</div>
+<div class="wiz" id="wiz">
+  <div class="card wcard">
+    <div class="wtop"><small id="wstep"></small><div class="wdots" id="wdots"></div></div>
+    <div class="wbody" id="wbody"></div>
+    <div class="wfoot"><button class="btn" id="wBack">Atras</button><span class="sp"></span>
+      <button class="skip" id="wSkip">Saltar guia</button><button class="btn" id="wNext">Siguiente</button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -640,6 +712,20 @@ function renderLive(st){
     $("#rKey").classList.add("ph"); setHTML($("#rKey"), "");
     setHTML($("#rCols"), `<div class="rrow" style="color:var(--muted);font-size:13px">Se ponen al elegir campeon.</div>`);
     $("#rSrc").textContent = "";
+  }
+
+  // habilidades
+  const sk = inCS ? v.skills : null;
+  if(sk && sk.order?.length){
+    const ic = k => sk.icons?.[k] || {};
+    const ab = k => `<span class="ab"><img src="${asset(ic(k).icon)}" title="${ic(k).name||k}">${k}</span>`;
+    const prio = sk.priority?.length ? `<div class="sprio">Maximiza primero ${sk.priority.map(ab).join('<span class="gt">›</span>')}</div>` : "";
+    const head = `<div></div>` + sk.order.map((_,i)=>`<div class="h">${i+1}</div>`).join("");
+    const rows = ["Q","W","E","R"].map(k=>`<div class="k"><img src="${asset(ic(k).icon)}" title="${ic(k).name||k}"><b>${k}</b></div>` +
+      sk.order.map(x=>`<div class="c ${x===k?'on':''} ${k==='R'?'r':''}">${x===k?k:""}</div>`).join("")).join("");
+    setHTML($("#skills"), prio + `<div class="sgrid2">${head}${rows}</div>`);
+  } else {
+    setHTML($("#skills"), `<div style="color:var(--muted);font-size:13px">Aparece al elegir campeon: que habilidad subir en cada nivel.</div>`);
   }
 
   // objetos
@@ -835,7 +921,7 @@ $("#grid").onclick = async e => {
 
 /* ---------- ajustes ---------- */
 async function saveCfg(changes){
-  const r = await api("/api/config", changes); if(r.config){ S.cfg = r.config; renderMains(); }
+  const r = await api("/api/config", changes); if(r.config){ S.cfg = r.config; renderMains(); renderWizard(); }
 }
 function renderSettings(){
   $("#toggles").innerHTML = TOGGLES.map(t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-t="${t.k}"></button></div>`).join("");
@@ -886,6 +972,103 @@ $("#updBtn").onclick = async () => {
   else toast((r && r.msg) || "No se pudo actualizar");
 };
 
+
+/* ---------- guia: como disfrutar mejor la app ---------- */
+const WIZ = {step:0, open:false};
+const WSTEPS = 5;
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 5 5 9-10"/></svg>';
+function openGuide(){ WIZ.step = 0; WIZ.open = true; $("#wiz").classList.add("on"); renderWizard(); }
+async function closeGuide(){
+  WIZ.open = false; $("#wiz").classList.remove("on");
+  if(!S.cfg.tutorial_visto) await saveCfg({tutorial_visto:true});
+}
+function wizLanes(kind){
+  const key = kind==="main" ? "mains" : "first_pick", data = S.cfg[key] || {}, by = champByName();
+  return LANES.map(l=>{
+    const list = (data[l.k]||[]).slice(0,5);
+    const chips = list.map((n,i)=>{ const c = by[norm(n)];
+      return `<div class="wchip" title="${c?c.name:n}"><img src="${c?asset(c.icon):""}"><button data-wdel="${kind}" data-l="${l.k}" data-i="${i}" title="Quitar ${c?c.name:n}">✕</button></div>`; }).join("");
+    const add = list.length < 5 ? `<button class="wadd" data-wadd="${kind}" data-l="${l.k}" title="Anadir en ${l.n}">+</button>` : "";
+    const empty = list.length ? "" : `<span class="wempty">${kind==="main" ? "Vacia: elijo el mejor campeon para la partida" : "Vacia: uso tu main o un pick seguro automatico"}</span>`;
+    return `<div class="wlane"><div class="ln">${LANE_SVG[l.k]}${l.n}</div><div class="wchips">${chips}${add}${empty}</div></div>`;
+  }).join("");
+}
+function renderWizard(){
+  if(!WIZ.open || !S.cfg) return;
+  const st = WIZ.step, last = st === WSTEPS-1;
+  $("#wdots").innerHTML = Array.from({length:WSTEPS},(_,i)=>`<i class="${i<=st?'on':''}"></i>`).join("");
+  $("#wstep").textContent = last ? "Todo listo" : `Paso ${st+1} de ${WSTEPS-1}`;
+  let h = "";
+  if(st===0){
+    h = `<h2 class="goldtxt">Cómo disfrutar mejor la app</h2>
+      <p class="lead">LoL Auto juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.</p>
+      <div class="wlist">
+        <div>${CHECK}<span><b>Acepta la partida</b> en cuanto aparece.</span></div>
+        <div>${CHECK}<span><b>Banea</b> al mas baneado de tu linea.</span></div>
+        <div>${CHECK}<span><b>Elige tu campeon</b>: tus mains si son buenos, o el mejor contra tu rival.</span></div>
+        <div>${CHECK}<span><b>Runas y hechizos</b> pensados para tu rival de linea.</span></div>
+        <div>${CHECK}<span><b>Set de objetos</b> en la tienda contra el equipo enemigo.</span></div>
+        <div>${CHECK}<span><b>Simulacion</b> para probar todo sin entrar en cola.</span></div>
+      </div>`;
+  } else if(st===1){
+    h = `<h2 class="goldtxt">Tus mains</h2>
+      <p class="lead">Los campeones que mas te gusta jugar, hasta 5 por linea y en orden de preferencia. Si uno es bueno para la partida, lo elijo. Si ninguno lo es, elijo el mejor campeon para esa partida.</p>
+      ${wizLanes("main")}`;
+  } else if(st===2){
+    h = `<h2 class="goldtxt">First pick</h2>
+      <p class="lead">Campeones que para ti son seguros cuando todavia no sabes contra quien vas (eres first pick o tu rival aun no elige). Hasta 5 por linea.</p>
+      ${wizLanes("first")}
+      <div class="opt"><div><b>Si una linea no tiene first picks</b><small>Que elijo cuando aun no se sabe tu rival</small></div>
+        <select id="wFirst"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>`;
+  } else if(st===3){
+    const wr = S.cfg.main_winrate_minimo ?? .49, p = (wr-.44)/(.56-.44)*100, fk = S.cfg.flash_tecla || {};
+    h = `<h2 class="goldtxt">Tus ajustes</h2>
+      <p class="lead">Elige que hago por ti y como. Lo mas importante: que tan exigente soy con tus mains.</p>
+      <div class="wsec">Que hago por ti</div>
+      <div class="wgrid">${TOGGLES.map(t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-wt="${t.k}"></button></div>`).join("")}</div>
+      <div class="wsec">Tus mains</div>
+      <div class="opt"><div class="rng"><div class="top"><div><b>Win rate minimo de tus mains</b><small style="display:block">Recomendado 49%-51%. Mas alto = juego menos tus mains.</small></div><output id="wWrO">${(wr*100).toFixed(1)}%</output></div>
+        <input type="range" id="wWr" min=".44" max=".56" step=".005" value="${wr}" style="--p:${p}%"></div></div>
+      <div class="wsec">Flash por linea</div>
+      <div class="wgrid">${LANES.map(l=>{ const k=(fk[l.k]||"D").toUpperCase();
+        return `<div class="opt"><div><b>${l.n}</b><small>Flash en ${k}</small></div><div class="fseg">${["D","F"].map(x=>`<button class="${x===k?'on':''}" data-wfl="${l.k}" data-k="${x}">${x}</button>`).join("")}</div></div>`; }).join("")}</div>`;
+  } else {
+    h = `<div class="wend"><small style="font-size:11px;letter-spacing:.2em;color:var(--gold);text-transform:uppercase">Todo configurado</small>
+      <div class="big goldtxt">¡DISFRÚTALA!</div>
+      <p>Abre el cliente de League y busca partida: yo acepto, baneo, elijo, pongo runas, hechizos y objetos. Tu solo juega.<br>
+      Puedes volver a esta guía cuando quieras desde el menú.</p></div>`;
+  }
+  setHTML($("#wbody"), h);
+  if(st===2) $("#wFirst").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
+  $("#wBack").style.visibility = st===0 ? "hidden" : "visible";
+  $("#wSkip").style.display = last ? "none" : "";
+  $("#wNext").textContent = st===0 ? "Empezar" : last ? "A jugar" : "Siguiente";
+}
+async function wizSave(changes){ await saveCfg(changes); renderSettings(); renderWizard(); }
+$("#wNext").onclick = () => { if(WIZ.step >= WSTEPS-1) return closeGuide(); WIZ.step++; renderWizard(); $("#wbody").scrollTop = 0; };
+$("#wBack").onclick = () => { if(WIZ.step>0){ WIZ.step--; renderWizard(); } };
+$("#wSkip").onclick = () => closeGuide();
+$("#guideBtn").onclick = () => openGuide();
+$("#wbody").onclick = async e => {
+  const add = e.target.closest("[data-wadd]"), del = e.target.closest("[data-wdel]");
+  const t = e.target.closest("[data-wt]"), fl = e.target.closest("[data-wfl]");
+  if(add) openPicker({mode: add.dataset.wadd==="main" ? "main" : "first", lane: add.dataset.l});
+  else if(del){
+    const key = del.dataset.wdel==="main" ? "mains" : "first_pick";
+    const data = structuredClone(S.cfg[key] || {}); data[del.dataset.l].splice(+del.dataset.i, 1);
+    await wizSave({[key]: data});
+  }
+  else if(t){ await wizSave({[t.dataset.wt]: !t.classList.contains("on")}); }
+  else if(fl){ await wizSave({flash_tecla: {...(S.cfg.flash_tecla||{}), [fl.dataset.wfl]: fl.dataset.k}}); }
+};
+$("#wbody").onchange = async e => { if(e.target.id==="wFirst") await wizSave({primer_pick: e.target.value}); };
+$("#wbody").oninput = e => {
+  if(e.target.id!=="wWr") return;
+  const v = parseFloat(e.target.value); e.target.style.setProperty("--p", ((v-.44)/(.56-.44)*100)+"%");
+  $("#wWrO").textContent = (v*100).toFixed(1)+"%";
+  clearTimeout(e.target._t); e.target._t = setTimeout(async()=>{ await saveCfg({main_winrate_minimo:v}); renderSettings(); }, 400);
+};
+
 /* ---------- bucle ---------- */
 async function loadStatic(){
   const st = await api("/api/static");
@@ -907,7 +1090,9 @@ async function tick(){
   }
   setTimeout(tick, 1000);
 }
-(async()=>{ S.cfg = await api("/api/config"); renderSettings(); renderMains(); tick(); })();
+(async()=>{ S.cfg = await api("/api/config"); renderSettings(); renderMains(); tick();
+  if(!S.cfg.tutorial_visto) setTimeout(openGuide, 700);   // primera vez: la guia se abre sola
+})();
 </script>
 </body>
 </html>

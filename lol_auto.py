@@ -237,7 +237,7 @@ class AutoChampSelect:
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
                      "reason": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
-                     "items": None, "items_note": None}
+                     "items": None, "items_note": None, "skills": None}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -338,6 +338,10 @@ class AutoChampSelect:
                  allies=[{"id": p.get("championId") or 0, "me": p is me,
                           "lane": LCU_TO_OPGG.get((p.get("selectedPosition") or "").upper())} for p in mine],
                  enemies=[p.get("championId") or 0 for p in theirs])
+        try:
+            v["skills"] = self.skill_plan(cid, self.stats.build(cid, pos_for_stats, vs) or {})
+        except Exception as e:
+            log(f"No pude leer el orden de habilidades: {e}")
         if self.cfg.get("auto_items", True):
             try:
                 self.set_items(cid, opgg_pos, enemies)
@@ -668,6 +672,10 @@ class AutoChampSelect:
         except Exception as e:
             log(f"No pude leer runas de internet ({e}); uso las recomendadas por Riot.")
             build = {}
+        try:
+            self.view["skills"] = self.skill_plan(cid, build)
+        except Exception as e:
+            log(f"No pude leer el orden de habilidades: {e}")
         if self.cfg.get("auto_spells", True):
             try:
                 self.set_spells(build, opgg_pos)
@@ -807,6 +815,29 @@ class AutoChampSelect:
         names = lambda ids: ", ".join(items[i]["name"] for i in ids)
         log(f"Objetos para {self.name(cid)}: {names(main)}"
             + (f" | contra su equipo: {names(counter)}" if counter else ""))
+
+    def skill_plan(self, cid, build):
+        """Orden de subida de habilidades mas usado (op.gg) para los 18 niveles, con iconos."""
+        rows = [r for r in build.get("skills") or [] if r.get("order")]
+        prio = [r for r in build.get("skill_masteries") or [] if r.get("ids")]
+        if not rows:
+            return None
+        order = list(max(rows, key=lambda r: r.get("play", 0))["order"])[:18]
+        priority = list(max(prio, key=lambda r: r.get("play", 0))["ids"]) if prio else []
+        cap = {"Q": 5, "W": 5, "E": 5, "R": 3}
+        while len(order) < 18:   # op.gg da 15 niveles: se completa (R en 16, luego lo que falte)
+            n = len(order) + 1
+            if n == 16 and order.count("R") < 3:
+                order.append("R")
+                continue
+            nxt = next((k for k in priority + ["Q", "W", "E"] if order.count(k) < cap[k]), None)
+            if not nxt:
+                break
+            order.append(nxt)
+        d = self.lcu.get(f"/lol-game-data/assets/v1/champions/{cid}.json") or {}
+        icons = {(s.get("spellKey") or "").upper(): {"icon": s.get("abilityIconPath"), "name": s.get("name")}
+                 for s in d.get("spells") or []}
+        return {"order": order, "priority": priority, "icons": icons}
 
     def set_spells(self, build, opgg_pos):
         second = None

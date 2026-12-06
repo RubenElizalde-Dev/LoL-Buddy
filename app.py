@@ -46,7 +46,7 @@ DEFAULT_CONFIG = {
     "auto_runes": True, "auto_spells": True, "auto_items": True, "main_winrate_minimo": 0.49,
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
-    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "primer_pick": "main",
+    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "primer_pick": "main", "tutorial_visto": False,
     "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
@@ -54,7 +54,7 @@ PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
-    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "primer_pick": str, "main_winrate_minimo": float,
+    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "tutorial_visto": bool, "primer_pick": str, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
 }

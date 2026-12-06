@@ -404,6 +404,108 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .wend p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 auto;max-width:520px}
 .credits{font-size:10.5px;line-height:1.5;letter-spacing:.06em;color:var(--muted);text-align:center}
 .credits b{color:var(--gold-hi);font-weight:600}
+
+/* ================= RESPONSIVO (toda la app) ================= */
+aside{overflow-y:auto;overflow-x:hidden}
+main{container:main / inline-size;min-width:0}
+.head{flex-wrap:wrap}
+.hero .name{font-size:clamp(30px,6cqi,46px)}
+#skills{overflow-x:auto;padding-bottom:4px}
+.sgrid2{min-width:560px}
+.iblock .row{flex-wrap:wrap}
+.runes{flex-wrap:wrap}
+.rrow{flex-wrap:wrap}
+.simsteps{flex-wrap:wrap;justify-content:center}
+.setup > div:nth-child(2){min-width:min(280px,100%)}
+.opt > div:first-child{min-width:0}
+
+/* contenido: segun el ancho disponible */
+@container main (max-width:900px){
+  .live{grid-template-columns:1fr}
+  .hero{grid-row:auto;min-height:360px}
+  .sgrid{grid-template-columns:1fr}
+}
+@container main (max-width:720px){
+  .lane{grid-template-columns:1fr;gap:12px;padding:16px}
+  .mslots{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .mslot{height:74px}
+  .mslot .lab{left:8px;bottom:8px}
+  .mslot .lab b{font-size:13px}
+  .mslot.empty small{font-size:9.5px;letter-spacing:.1em}
+}
+@container main (max-width:430px){
+  .mslots{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container main (max-width:560px){
+  .head h1{font-size:22px}
+  .row2{grid-template-columns:1fr}
+  .hero{min-height:320px}
+  .hero .info{padding:20px}
+  .hero.hasvs .info{padding-right:20px}
+  .hero .vs{top:18px;bottom:auto;right:18px}
+  .hero .vs .portrait{width:52px;height:52px}
+  .opt{flex-wrap:wrap}
+  .pad{padding:16px}
+}
+
+/* barra lateral: solo iconos cuando la ventana es estrecha */
+@media (max-width:1000px){
+  body{grid-template-columns:78px 1fr}
+  aside{padding:20px 10px;gap:16px;align-items:center}
+  .brand{padding:0} .brand > div{display:none}
+  nav{align-items:stretch;width:100%}
+  nav button{padding:12px;justify-content:center}
+  nav button span,.guide-btn span{display:none}
+  nav button.on::before{left:-10px}
+  .guide-btn{justify-content:center;padding:10px;width:auto}
+  .power{padding:4px 0;border:0;background:none}
+  .power button{width:54px;height:54px}
+  .power button svg{width:22px;height:22px}
+  .power .lbl{font-size:9px;letter-spacing:.12em}
+  .who{padding:0;border:0;background:none;justify-content:center}
+  .who > div:last-child{display:none}
+  .ver{margin-top:0;width:100%} .credits{display:none}
+  .upd{font-size:9.5px;padding:7px 2px;letter-spacing:0}
+  main{padding:22px 20px 26px}
+}
+/* muy estrecha: el menu pasa arriba */
+@media (max-width:620px){
+  body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:100vh}
+  aside{height:auto;flex-direction:row;align-items:center;padding:8px 10px;gap:6px;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
+  aside::after{display:none}
+  .brand svg{width:30px;height:30px}
+  nav{flex-direction:row;margin:0;gap:2px;width:auto}
+  nav button{padding:9px}
+  nav button.on::before{left:8px;right:8px;top:auto;bottom:-9px;width:auto;height:3px}
+  .guide-btn{margin:0;padding:9px}
+  .power{padding:0;flex-direction:row}
+  .power .lbl{display:none}
+  .power button{width:38px;height:38px}
+  .power button::after{inset:-5px}
+  .who .av{width:34px;height:34px}
+  .ver{width:auto;margin:0} .ver #ver{display:none}
+  .upd{width:auto;padding:7px 8px}
+  main{height:auto;min-height:0;padding:16px 14px 22px}
+  .console{height:calc(100vh - 170px);min-height:260px}
+  .toast{left:14px;right:14px;bottom:14px;text-align:center}
+}
+@media (max-width:420px){
+  .brand{display:none}
+  nav button{padding:8px}
+}
+/* guia y selector de campeones */
+@media (max-width:760px){
+  .wlist,.wgrid{grid-template-columns:1fr}
+  .wlane{flex-wrap:wrap}
+  .wlane .ln{width:100%}
+  .wtop,.wbody{padding-left:18px;padding-right:18px}
+  .wfoot{padding:12px 18px 18px;flex-wrap:wrap}
+  .wbody h2{font-size:21px}
+  .wend .big{font-size:40px}
+  .wdots i{width:16px}
+  .picker .top{flex-wrap:wrap}
+  .picker .top b{width:100%}
+}
 </style>
 </head>
 <body>
@@ -420,13 +522,13 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
   </div>
 
   <nav id="nav">
-    <button data-p="live" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>En vivo</button>
-    <button data-p="mains"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Mains</button>
-    <button data-p="first"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>First pick</button>
-    <button data-p="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ajustes</button>
-    <button data-p="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Registro</button>
+    <button data-p="live" class="on" title="En vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg><span>En vivo</span></button>
+    <button data-p="mains" title="Mains"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>Mains</span></button>
+    <button data-p="first" title="First pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>First pick</span></button>
+    <button data-p="settings" title="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Ajustes</span></button>
+    <button data-p="log" title="Registro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Registro</span></button>
   </nav>
-  <button class="guide-btn" id="guideBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>Cómo disfrutar mejor la app</button>
+  <button class="guide-btn" id="guideBtn" title="Cómo disfrutar mejor la app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Cómo disfrutar mejor la app</span></button>
 
   <div class="spacer"></div>
 

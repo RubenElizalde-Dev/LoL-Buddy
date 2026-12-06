@@ -120,6 +120,16 @@ class App:
             "items": {i["id"]: {"name": i["name"], "icon": i["iconPath"]}
                       for i in (self.lcu.get("/lol-game-data/assets/v1/items.json") or [])},
         }
+        # lineas de cada campeon (op.gg) para filtrar en el selector
+        try:
+            lanes = {c["id"]: [p["name"] for p in c.get("positions") or []
+                               if (p.get("stats") or {}).get("role_rate", 0) >= 0.08]
+                     for c in self.bot.stats.all_champions()}
+        except Exception as e:
+            L.log(f"No pude leer las lineas de los campeones: {e}")
+            lanes = {}
+        for c in self.static["champions"]:
+            c["lanes"] = lanes.get(c["id"], [])
 
     def loop(self):
         last_try = 0

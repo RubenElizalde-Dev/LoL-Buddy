@@ -291,6 +291,11 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .picker .top{display:flex;gap:14px;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
 .picker input{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--line2);border-radius:8px;padding:12px 14px;color:var(--text);font:14px "Segoe UI";outline:none}
 .picker input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(200,170,110,.12)}
+.plane{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line)}
+.plane button{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--muted);font:12px "Segoe UI";cursor:pointer;transition:.15s}
+.plane button svg{width:16px;height:16px}
+.plane button:hover{color:var(--text);border-color:var(--gold)}
+.plane button.on{color:var(--gold-hi);border-color:var(--gold);background:rgba(200,170,110,.12)}
 .grid{flex:1;overflow-y:auto;padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:12px;align-content:start}
 .gc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;border-radius:8px;transition:.15s}
 .gc img{width:62px;height:62px;border-radius:8px;border:1px solid var(--line)}
@@ -697,6 +702,7 @@ main{container:main / inline-size;min-width:0}
 <div class="modal" id="modal">
   <div class="card picker">
     <div class="top"><b id="pickTitle" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap"></b><input id="search" placeholder="Buscar campeon..." autocomplete="off"><button class="btn" id="closeModal">Cerrar</button></div>
+    <div class="plane" id="pickLanes"></div>
     <div class="grid" id="grid"></div>
   </div>
 </div>
@@ -1057,6 +1063,7 @@ $("#lanes").onclick = async e => {
 };
 function openPicker(p){
   S.pick = p; $("#search").value = "";
+  S.pickLane = p.lane || "";   // abre filtrado en la linea donde estas anadiendo
   const c = p.mode==="avoid" ? champByName()[norm(p.main)] : null;
   $("#pickTitle").textContent = p.mode==="avoid" ? `No jugar ${c?c.name:p.main} contra...` :
     p.mode==="first" ? `First pick en ${LANES.find(l=>l.k===p.lane).n}` : `Anadir main a ${LANES.find(l=>l.k===p.lane).n}`;
@@ -1071,12 +1078,21 @@ function pickTaken(){
 }
 function renderGrid(){
   const q = norm($("#search").value), taken = pickTaken();
-  const list = Object.values(S.champ).filter(c=>!taken.has(c.id) &&
+  const hasLanes = Object.values(S.champ).some(c=>(c.lanes||[]).length);
+  const lane = hasLanes && !q ? S.pickLane : "";   // al escribir se busca en todos
+  $("#pickLanes").style.display = hasLanes ? "" : "none";
+  $("#pickLanes").innerHTML = [{k:"", n:"Todas"}, ...LANES].map(l=>
+    `<button data-pl="${l.k}" class="${l.k===lane?"on":""}">${l.k?LANE_SVG[l.k]:""}${l.n}</button>`).join("");
+  const list = Object.values(S.champ).filter(c=>!taken.has(c.id) && (!lane || (c.lanes||[]).includes(lane)) &&
     (norm(c.name).includes(q) || norm(c.alias||"").includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
   $("#grid").innerHTML = list.map(c=>`<button class="gc" data-n="${c.name.replace(/"/g,'&quot;')}"><img loading="lazy" src="${asset(c.icon)}"><span>${c.name}</span></button>`).join("")
     || `<p style="color:var(--muted)">Ningun campeon coincide.</p>`;
 }
 $("#search").oninput = renderGrid;
+$("#pickLanes").onclick = e => {
+  const b = e.target.closest("[data-pl]"); if(!b) return;
+  S.pickLane = b.dataset.pl; $("#search").value = ""; renderGrid(); $("#search").focus();
+};
 $("#search").onkeydown = e => { if(e.key==="Enter"){ const b=$("#grid .gc"); if(b) b.click(); } if(e.key==="Escape") $("#modal").classList.remove("on"); };
 $("#closeModal").onclick = () => $("#modal").classList.remove("on");
 $("#modal").onclick = e => { if(e.target.id==="modal") $("#modal").classList.remove("on"); };

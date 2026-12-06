@@ -400,6 +400,68 @@ def icon_png(size):
     return None
 
 
+def window_icon_loop():
+    """Pone el pinguino a tamano real en la ventana y la barra de tareas.
+    Edge en modo app usa el favicon de 16 px estirado (se ve borroso), asi que se lo cambiamos."""
+    if os.name != "nt" or not os.path.exists(ICON_PATH):
+        return
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    u.LoadImageW.restype = wintypes.HANDLE
+    u.SendMessageW.restype = ctypes.c_ssize_t
+    u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    try:  # para leer la escala real de la pantalla (125 %, 150 %...)
+        u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
+    WM_SETICON, WM_GETICON, SM_CXICON, SM_CXSMICON = 0x80, 0x7F, 11, 49
+    cache = {}
+
+    def icon(px):
+        if px not in cache:
+            cache[px] = u.LoadImageW(None, ICON_PATH, 1, px, px, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+        return cache[px]
+
+    def metric(idx, dpi):
+        try:
+            return u.GetSystemMetricsForDpi(idx, dpi)
+        except Exception:
+            return u.GetSystemMetrics(idx)
+
+    found = []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _):
+        if u.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(64)
+            u.GetClassNameW(hwnd, buf, 64)
+            if buf.value == "Chrome_WidgetWin_1":
+                u.GetWindowTextW(hwnd, buf, 64)
+                if buf.value == "LoL Buddy":
+                    found.append(hwnd)
+        return True
+
+    each_cb = proc(each)
+    while True:
+        try:
+            found.clear()
+            u.EnumWindows(each_cb, 0)
+            for hwnd in found:
+                try:
+                    dpi = u.GetDpiForWindow(hwnd) or 96
+                except Exception:
+                    dpi = 96
+                big, small = icon(metric(SM_CXICON, dpi)), icon(metric(SM_CXSMICON, dpi))
+                if big and u.SendMessageW(hwnd, WM_GETICON, 1, 0) != big:
+                    u.SendMessageW(hwnd, WM_SETICON, 1, big)
+                if small and u.SendMessageW(hwnd, WM_GETICON, 0, 0) != small:
+                    u.SendMessageW(hwnd, WM_SETICON, 0, small)
+        except Exception:
+            pass
+        time.sleep(2)
+
+
 def open_window(url):
     exe = preflight.find_browser()
     profile = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "LoLAutoChampSelect", "ventana")
@@ -485,6 +547,7 @@ def main():
         threading.Thread(target=update_check_loop, daemon=True).start()
     threading.Thread(target=APP.loop, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=window_icon_loop, daemon=True).start()
     if "--no-window" not in sys.argv:
         preflight.ensure_browser()  # si falta Edge, pregunta e instala
         open_window(url)

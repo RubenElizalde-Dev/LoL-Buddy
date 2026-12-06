@@ -1,6 +1,6 @@
 # LoL Buddy (Made with AI)
 
-> 🤖 Este proyecto fue hecho con inteligencia artificial (Claude, de Anthropic): el código, la interfaz y el icono.
+> 🤖 Este proyecto fue hecho con inteligencia artificial (Claude, de Anthropic): el código y la interfaz. El icono del pingüino lo hizo Kodda.
 
 Asistente para la selección de campeón de **League of Legends**. Lo dejas abierto, buscas partida y juegas: el programa se encarga del resto.
 

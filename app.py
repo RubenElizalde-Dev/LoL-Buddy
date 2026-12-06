@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.6"
+VERSION = "1.9.7"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -514,17 +514,18 @@ def window_icon_loop():
     u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
     u.SetWindowPos.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
-    raised = None     # opciones por las que ya se trajo la ventana al frente
-    on_top = False
+    raised = False    # ya se trajo la ventana al frente para esta eleccion
     was_main = True   # LoL Buddy ya estaba delante cuando hubo que avisar: se queda abierta al terminar
     prev_fg = None    # ventana que tenias delante antes del aviso (p. ej. el cliente de League)
     hide_at = None    # cuando minimizar la ventana tras elegir (si no era la principal)
 
     def bring_to_front(hwnd):
-        """Pone la ventana encima de todo (tambien del cliente de League) y le da el foco."""
+        """La trae al frente UNA vez (tambien encima del cliente de League) y le da el foco.
+        No se queda 'siempre encima': despues puedes minimizarla o cambiar de ventana."""
         if u.IsIconic(hwnd):
             u.ShowWindow(hwnd, 9)                                  # SW_RESTORE
-        u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x43)                 # HWND_TOPMOST, sin mover ni cambiar tamano
+        u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x43)                 # HWND_TOPMOST: pasa delante de todo...
+        u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x43)                 # ...y vuelve a ser normal (HWND_NOTOPMOST)
         # Windows solo deja tomar el foco a quien ya lo tiene: nos "pegamos" a esa ventana un momento
         fg = u.GetForegroundWindow()
         me_t = ctypes.windll.kernel32.GetCurrentThreadId()
@@ -555,39 +556,34 @@ def window_icon_loop():
                     u.SendMessageW(hwnd, WM_SETICON, 1, big)
                 if small and u.SendMessageW(hwnd, WM_GETICON, 0, 0) != small:
                     u.SendMessageW(hwnd, WM_SETICON, 0, small)
-            # Te toca elegir entre 3 opciones: la ventana se pone encima de todo para que lo veas.
+            # Te toca elegir entre 3 opciones: la ventana se abre delante UNA vez para que lo veas.
+            # Lo que hagas despues (minimizarla, cambiar de ventana) se respeta: no se vuelve a traer.
             bot = APP.sim_bot or APP.bot if APP else None
             ch = (bot.view.get("choice") if bot else None) or None
             waiting = bool(ch and not ch.get("picked"))
-            if waiting and APP.cfg.get("avisar_al_elegir", True):
-                key = (ch["kind"], tuple(o["id"] for o in ch["options"]))
-                if key != raised and found:
-                    raised = key
-                    if not on_top and not hide_at:
-                        # Se mira UNA vez, antes de traerla: ¿la estabas usando tu?
-                        fg = u.GetForegroundWindow()
-                        was_main = fg in found and not u.IsIconic(fg)
-                        prev_fg = None if was_main else fg
-                    hide_at = None
-                    on_top = True
-                    for hwnd in found:
-                        bring_to_front(hwnd)
-            elif not waiting:
-                raised = None
-                if on_top:   # ya elegiste (o paso el tiempo): deja de estar siempre encima
-                    on_top = False
-                    for hwnd in found:
-                        u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x13)  # HWND_NOTOPMOST, sin activar
-                    if not was_main:
-                        hide_at = time.time() + 1.5   # un momento para que veas lo elegido
-                if hide_at and time.time() >= hide_at:
-                    # No la estabas usando: se minimiza y vuelves a lo que tenias (el cliente de League)
-                    hide_at = None
+            if waiting and not raised and found and APP.cfg.get("avisar_al_elegir", True):
+                raised = True
+                # Se mira antes de traerla: ¿la estabas usando tu?
+                fg = u.GetForegroundWindow()
+                was_main = fg in found and not u.IsIconic(fg)
+                prev_fg = None if was_main else fg
+                hide_at = None
+                for hwnd in found:
+                    bring_to_front(hwnd)
+            elif not waiting and raised:
+                raised = False
+                if not was_main:
+                    hide_at = time.time() + 1.5   # un momento para que veas lo elegido
+            if hide_at and time.time() >= hide_at:
+                hide_at = None
+                # Solo si sigues en LoL Buddy: se minimiza y vuelves a lo que tenias (el cliente de League).
+                # Si ya la minimizaste o te fuiste a otra ventana, no se toca nada.
+                fg = u.GetForegroundWindow()
+                if fg in found and not u.IsIconic(fg):
                     for hwnd in found:
                         u.ShowWindow(hwnd, 6)                       # SW_MINIMIZE
                     if prev_fg and u.IsWindow(prev_fg):
                         u.SetForegroundWindow(prev_fg)
-                    was_main = True
         except Exception:
             pass
         time.sleep(0.5)

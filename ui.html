@@ -168,9 +168,12 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .perk.s{width:28px;height:28px}.perk.s img{width:20px;height:20px}
 .rsrc{color:var(--muted);font-size:12.5px;margin-top:12px}
 
-.teams{display:grid;gap:12px;margin-top:14px;justify-content:center}
+.teams{display:grid;gap:12px;margin-top:14px;justify-content:center;padding-top:16px}
+.live2 > .card:first-child{container-type:inline-size}
 .team{display:flex;align-items:center;gap:10px}
-.banhead{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-left:36px;width:190px;text-align:center}
+/* "Baneos" encima de los baneos aliados: siempre alineado aunque cambie el tamano */
+#tABans{position:relative}
+#tABans::before{content:"Baneos";position:absolute;left:0;right:0;top:-20px;padding-left:inherit;text-align:center;font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
 .team .bans{display:flex;gap:6px;margin-left:18px;padding-left:18px;border-left:1px solid rgba(255,255,255,.06)}
 .team label{width:72px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .slot{width:46px;height:46px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);position:relative;flex:none}
@@ -193,6 +196,22 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .live2 > .card{display:flex;flex-direction:column;min-width:0}
 .teamsbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;padding-top:6px}
 .teamsbody .teams{margin-top:0}
+/* si la tarjeta es angosta, todo se achica para que no se salga */
+@container (max-width:600px){
+  .team{gap:8px}
+  .team label{width:62px;font-size:10px;letter-spacing:.1em}
+  #tAllies,#tEnemies{gap:5px!important}
+  .teams .slot{width:40px;height:40px}
+  .teams .slot.banned{width:30px;height:30px}
+  .team .bans{gap:4px;margin-left:8px;padding-left:10px}
+  .slot small{font-size:7.5px}
+}
+@container (max-width:470px){
+  .team{flex-wrap:wrap;justify-content:center}
+  .team label{width:100%;text-align:center}
+  .team .bans{margin-left:2px;padding-left:8px}
+  #tABans::before{display:none}
+}
 .live2 .feed ol{max-height:300px;overflow-y:auto;padding-right:4px}
 .simbar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
 .simbar .btn{padding:9px 16px}
@@ -507,7 +526,6 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
         <h3>Equipos</h3>
         <div class="teamsbody">
         <div class="teams">
-          <div class="team" style="margin-bottom:-6px"><label></label><div style="width:262px"></div><small class="banhead">Baneos</small></div>
           <div class="team"><label>Aliados</label><div id="tAllies" style="display:flex;gap:8px"></div><div class="bans" id="tABans" title="Baneos de tu equipo"></div></div>
           <div class="team"><label>Enemigos</label><div id="tEnemies" style="display:flex;gap:8px"></div><div class="bans" id="tEBans" title="Baneos del equipo enemigo"></div></div>
         </div>

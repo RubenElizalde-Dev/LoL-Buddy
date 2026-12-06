@@ -145,6 +145,30 @@ class FakeLCU:
             self.stage = "game"
             self.done = True
 
+    def status(self):
+        """Lo que esta pasando ahora, para mostrarlo en la interfaz mientras corre la simulacion."""
+        st = self.stage
+        if st == "ready":
+            return {"step": 0, "title": "Partida encontrada", "text": "Aceptando la partida por ti..."}
+        if st == "planning":
+            return {"step": 1, "title": "Planificación", "text": "Le enseño a tu equipo el campeón que pienso elegir."}
+        if st == "bans":
+            text = ("Tu baneo ya está puesto. Esperando a los demás..." if self.ban["completed"]
+                    else "Baneando al campeón más peligroso de tu línea...")
+            return {"step": 1, "title": "Seleccionando baneos", "text": text}
+        if st == "picks":
+            cur = self.turns[self.turn] if self.turn < len(self.turns) else []
+            n = f"Turno {self.turn + 1} de {len(self.turns)}"
+            if self.my_cell in cur and not self.pick["completed"]:
+                return {"step": 2, "title": "¡Es tu turno!", "text": f"{n}: elijo y bloqueo el mejor campeón para ti..."}
+            who = "el equipo enemigo" if cur and cur[0] >= 5 else "tus aliados"
+            extra = " Tu campeón ya está bloqueado." if self.pick["completed"] else ""
+            return {"step": 2, "title": "Selección de campeón",
+                    "text": f"{n}: {'elige' if len(cur) == 1 else 'eligen'} {who} ({len(cur)}).{extra}"}
+        if st == "final":
+            return {"step": 3, "title": "Preparándose para la partida", "text": "Runas, hechizos y objetos listos."}
+        return {"step": 4, "title": "Simulación terminada", "text": "Así funcionaría en una partida de verdad."}
+
     def session(self):
         my_team = []
         for c in range(5):

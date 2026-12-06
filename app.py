@@ -77,6 +77,7 @@ class App:
         self.assets = {}
         self.sim_bot = None
         self.sim_running = False
+        self.sim_fake = None
         self.last_poll = None
         self.lock = threading.Lock()
         self.setup = preflight.LeagueSetup()
@@ -166,6 +167,7 @@ class App:
             "running": self.running,
             "simulation": bool(self.sim_bot),
             "sim_running": self.sim_running,
+            "sim_status": self.sim_fake.status() if self.sim_running and self.sim_fake else None,
             "view": shown.view if shown else None,
             "setup": self.setup.state(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
@@ -214,6 +216,7 @@ class App:
                 cfg.update(pick_delay_seconds=0, accept_delay_seconds=0, ban_delay_seconds=0,
                            ban_retry_seconds=0)
                 fake = simular.FakeLCU(self.lcu, lane)
+                self.sim_fake = fake
                 bot = L.AutoChampSelect(fake, cfg)
                 fake.stats = bot.stats
                 bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
@@ -227,6 +230,7 @@ class App:
                     if fake.done:
                         break
                     time.sleep(0.8)
+                time.sleep(1.5)   # que se vea "Simulación terminada" un momento
                 L.log("--- Simulación terminada. ---")
             except Exception as e:
                 L.log(f"Error en la simulacion: {e}")

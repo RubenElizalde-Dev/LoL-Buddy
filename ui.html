@@ -182,13 +182,36 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 #tBans{flex-wrap:wrap;gap:6px!important}
 .slot small{position:absolute;bottom:0;left:0;right:0;font-size:8.5px;text-align:center;background:rgba(0,0,0,.65);letter-spacing:.08em;color:var(--gold-hi)}
 
-.feed{margin-top:18px}
+.feed{margin-top:0}
 .feed ol{list-style:none;margin-top:12px;display:flex;flex-direction:column;gap:6px;font:12.5px/1.45 "Cascadia Mono",Consolas,monospace;color:#b9c2d3}
 .feed li{padding:6px 10px;border-radius:6px;background:rgba(255,255,255,.025);border-left:2px solid var(--line)}
 .feed li.new{animation:fade .3s}
 .feed li.good{border-left-color:var(--green)} .feed li.bad{border-left-color:var(--red)} .feed li.info{border-left-color:var(--teal)}
 
-.simbar{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
+/* equipos + actividad: misma altura, sin huecos */
+.live2{align-items:stretch}
+.live2 > .card{display:flex;flex-direction:column;min-width:0}
+.teamsbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;padding-top:6px}
+.teamsbody .teams{margin-top:0}
+.live2 .feed ol{max-height:300px;overflow-y:auto;padding-right:4px}
+.simbar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.simbar .btn{padding:9px 16px}
+#simLane button{padding:8px 10px}
+#simLane button span{display:none}
+#simLane button.on span{display:inline}
+/* simulacion en marcha */
+.simrun{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:rgba(10,200,185,.04);animation:fade .3s}
+.simsteps{display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.simsteps span{display:flex;align-items:center;gap:6px}
+.simsteps span::before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid var(--line2)}
+.simsteps span.done{color:#8fa0b8}.simsteps span.done::before{background:var(--gold);border-color:var(--gold)}
+.simsteps span.now{color:var(--teal)}.simsteps span.now::before{background:var(--teal);border-color:var(--teal);box-shadow:0 0 8px var(--teal)}
+.simsteps i{width:18px;height:1px;background:var(--line2)}
+.simnow{display:flex;align-items:center;gap:12px;text-align:left;min-height:40px}
+.simnow .dot{width:10px;height:10px;border-radius:50%;background:var(--teal);flex:none;animation:blink 1s ease-in-out infinite alternate}
+@keyframes blink{from{opacity:.3}to{opacity:1;box-shadow:0 0 10px var(--teal)}}
+.simnow b{display:block;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-hi)}
+.simnow small{display:block;font-size:12.5px;color:#b9c2d3;margin-top:2px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
   border:1px solid var(--gold);color:var(--gold-hi);background:linear-gradient(180deg,rgba(200,170,110,.18),rgba(200,170,110,.04));transition:.2s}
 .btn:hover{background:linear-gradient(180deg,rgba(200,170,110,.32),rgba(200,170,110,.08));box-shadow:0 0 18px rgba(200,170,110,.25)}
@@ -479,17 +502,23 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
       <div class="inote" id="itemsNote"></div>
     </div>
 
-    <div class="live" style="margin-top:18px">
+    <div class="live live2" style="margin-top:18px">
       <div class="card pad">
         <h3>Equipos</h3>
+        <div class="teamsbody">
         <div class="teams">
           <div class="team" style="margin-bottom:-6px"><label></label><div style="width:262px"></div><small class="banhead">Baneos</small></div>
           <div class="team"><label>Aliados</label><div id="tAllies" style="display:flex;gap:8px"></div><div class="bans" id="tABans" title="Baneos de tu equipo"></div></div>
           <div class="team"><label>Enemigos</label><div id="tEnemies" style="display:flex;gap:8px"></div><div class="bans" id="tEBans" title="Baneos del equipo enemigo"></div></div>
         </div>
-        <div class="simbar">
-          <button class="btn" id="simBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Probar simulacion</button>
-          <div class="seg" id="simLane"></div>
+        <div class="simbar" id="simBar">
+          <div class="seg" id="simLane" title="Línea a simular"></div>
+          <button class="btn" id="simBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Probar simulación</button>
+        </div>
+        <div class="simrun" id="simRun" style="display:none">
+          <div class="simsteps" id="simSteps"></div>
+          <div class="simnow"><i class="dot"></i><div><b id="simTitle"></b><small id="simText"></small></div></div>
+        </div>
         </div>
       </div>
       <div class="card pad feed">
@@ -653,12 +682,13 @@ $("#powerBtn").onclick = async () => {
 };
 
 /* ---------- simulacion ---------- */
-$("#simLane").innerHTML = LANES.map(l=>`<button data-l="${l.sim}" class="${l.sim===S.simLane?'on':''}" title="${l.n}">${LANE_SVG[l.k]}${l.n}</button>`).join("");
+$("#simLane").innerHTML = LANES.map(l=>`<button data-l="${l.sim}" class="${l.sim===S.simLane?'on':''}" title="${l.n}">${LANE_SVG[l.k]}<span>${l.n}</span></button>`).join("");
 $("#simLane").onclick = e => { const b=e.target.closest("button"); if(!b) return; S.simLane=b.dataset.l;
   document.querySelectorAll("#simLane button").forEach(x=>x.classList.toggle("on",x===b)); };
 $("#simBtn").onclick = async () => {
   const r = await api("/api/simulate", {lane:S.simLane});
-  toast(r.ok ? "Simulacion en marcha (no toca tu cliente)" : "Necesito el cliente abierto");
+  if(r.ok){ $("#simBar").style.display="none"; showSimRun({step:0,title:"Preparando la simulación",text:"Buscando una partida de prueba..."}); }
+  toast(r.ok ? "Simulación en marcha (no toca tu cliente)" : "Necesito el cliente abierto");
 };
 
 /* ---------- render en vivo ---------- */
@@ -765,6 +795,15 @@ function renderLive(st){
   setHTML($("#tABans"), banSlots(ab)); setHTML($("#tEBans"), banSlots(eb));
 
   $("#simBtn").disabled = !st.connected || st.sim_running;
+  $("#simBar").style.display = st.sim_running ? "none" : "flex";
+  if(st.sim_running) showSimRun(st.sim_status || {step:0,title:"Preparando la simulación",text:"Buscando una partida de prueba..."});
+  else $("#simRun").style.display = "none";
+}
+const SIM_STEPS = ["Aceptar","Baneos","Picks","Listo"];
+function showSimRun(s){
+  $("#simRun").style.display = "flex";
+  setHTML($("#simSteps"), SIM_STEPS.map((n,i)=>`<span class="${i<s.step?'done':i===s.step?'now':''}">${n}</span>`).join("<i></i>"));
+  $("#simTitle").textContent = s.title; $("#simText").textContent = s.text;
 }
 
 function renderLogs(lines){

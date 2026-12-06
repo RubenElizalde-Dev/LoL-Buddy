@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.7.3"
+VERSION = "1.8.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)

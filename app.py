@@ -31,7 +31,9 @@ import simular
 import updater
 
 VERSION = "1.5.0"
-IDLE_PHASES = (None, "None", "Lobby", "EndOfGame", "PreEndOfGame", "WaitingForStats")
+BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
+UPDATE_CHECK_SECONDS = 10 * 60
+UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
 
 HERE = L.HERE
 # ui.html va dentro del .exe (carpeta temporal _MEIPASS) o junto al script
@@ -44,7 +46,7 @@ DEFAULT_CONFIG = {
     "auto_runes": True, "auto_spells": True, "auto_items": True, "main_winrate_minimo": 0.49,
     "rango_estadisticas": "emerald_plus", "min_partidas": 1000, "min_role_rate": 0.15,
     "rol_principal_minimo": 0.5, "accept_delay_seconds": 1, "pick_delay_seconds": 2,
-    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "auto_update": True, "primer_pick": "main",
+    "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "primer_pick": "main",
     "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
 }
@@ -52,7 +54,7 @@ PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
 EDITABLE = {
     "auto_accept": bool, "auto_ban": bool, "auto_pick": bool, "lock_in": bool,
-    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "auto_update": bool, "primer_pick": str, "main_winrate_minimo": float,
+    "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "primer_pick": str, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
 }
@@ -159,6 +161,8 @@ class App:
             "phase": self.phase,
             "version": VERSION,
             "updated_from": UPDATED_FROM,
+            "update": ({"version": UPDATE["found"][0].lstrip("v"), "busy": UPDATE["busy"],
+                        "blocked": self.phase in BUSY_PHASES} if UPDATE["found"] else None),
             "running": self.running,
             "simulation": bool(self.sim_bot),
             "sim_running": self.sim_running,
@@ -335,6 +339,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/config":
                 APP.save_config(data)
                 return self.json({"ok": True, "config": APP.cfg})
+            if self.path == "/api/update":
+                return self.json(start_update())
             if self.path == "/api/running":
                 APP.set_running(data.get("running"))
                 return self.json({"ok": True})
@@ -385,50 +391,52 @@ def watchdog():
             os._exit(0)
 
 
-def update_now(server, found, window_open):
-    """Instala la version nueva y reinicia. Devuelve False si no se pudo (sigue la actual)."""
+def update_now(found):
+    """Descarga e instala la version nueva y reinicia (solo cuando el usuario pulsa Actualizar)."""
     tag, url = found
-    L.log(f"Hay una version nueva ({tag}). Descargando...")
+    L.log(f"Actualizando a {tag}. Descargando...")
     try:
         updater.install(url)
     except Exception as e:
         L.log(f"No pude actualizar: {e}")
-        return False
+        UPDATE["busy"] = False
+        return
     L.log(f"Actualizado a {tag}. Reiniciando...")
     args = [a for a in sys.argv[1:] if not a.startswith("--updated-from=")] + [f"--updated-from={VERSION}"]
-    if window_open and "--no-window" not in args:
+    if "--no-window" not in args:
         args.append("--no-window")  # la ventana que ya tienes abierta se conecta sola a la nueva
-    server.server_close()
+    SERVER.shutdown()       # para el servidor limpiamente (libera el puerto para la version nueva)
+    SERVER.server_close()
     updater.restart(args)
-    os._exit(0)
+    updater.hard_exit()
 
 
-def auto_update_loop(server):
-    """Cada 3 horas busca actualizaciones y las instala cuando no estas en partida ni en seleccion."""
-    pending = None
+def start_update():
+    if not UPDATE["found"] or UPDATE["busy"]:
+        return {"ok": False, "msg": "No hay actualizacion pendiente."}
+    if APP.phase in BUSY_PHASES:
+        return {"ok": False, "msg": "Termina la partida o la seleccion de campeon y vuelve a intentarlo."}
+    UPDATE["busy"] = True
+    threading.Thread(target=update_now, args=(UPDATE["found"],), daemon=True).start()
+    return {"ok": True}
+
+
+def update_check_loop():
+    """Revisa GitHub al abrir y cada 10 minutos; solo avisa (el boton aparece en la interfaz)."""
     while True:
-        time.sleep(60 if pending else 3 * 3600)
-        if not APP.cfg.get("auto_update", True):
-            continue
-        pending = pending or updater.newer_than(VERSION)
-        if pending and APP.phase in IDLE_PHASES and not APP.sim_running:
-            update_now(server, pending, window_open=True)
-            pending = None
+        found = updater.newer_than(VERSION)
+        if found and found != UPDATE["found"]:
+            L.log(f"Hay una version nueva: {found[0]}. Pulsa Actualizar cuando quieras.")
+        if found:
+            UPDATE["found"] = found
+        time.sleep(UPDATE_CHECK_SECONDS)
 
 
 UPDATED_FROM = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--updated-from=")), None)
 
 
-def read_config():
-    try:
-        with open(L.CONFIG_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
 def main():
-    global APP
+    global APP, SERVER
     url = f"http://127.0.0.1:{PORT}/"
     try:
         server = Server(("127.0.0.1", PORT), Handler)
@@ -436,22 +444,21 @@ def main():
         # Ya hay uno abierto: solo abre la ventana.
         open_window(url)
         return
+    SERVER = server
     if updater.FROZEN:
         threading.Thread(target=updater.cleanup_old, daemon=True).start()
-        if read_config().get("auto_update", True) and not UPDATED_FROM:
-            found = updater.newer_than(VERSION)
-            if found:
-                update_now(server, found, window_open="--no-window" in sys.argv)
     APP = App()
     L.log(f"LoL Auto v{VERSION} iniciado." + (f" (actualizado desde v{UPDATED_FROM})" if UPDATED_FROM else ""))
     if updater.FROZEN:
-        threading.Thread(target=auto_update_loop, args=(server,), daemon=True).start()
+        threading.Thread(target=update_check_loop, daemon=True).start()
     threading.Thread(target=APP.loop, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     if "--no-window" not in sys.argv:
         preflight.ensure_browser()  # si falta Edge, pregunta e instala
         open_window(url)
     server.serve_forever()
+    while UPDATE["busy"]:   # el servidor se paro para actualizar: se espera a que se cierre este proceso
+        time.sleep(1)
 
 
 if __name__ == "__main__":

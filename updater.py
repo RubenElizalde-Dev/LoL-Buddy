@@ -1,7 +1,8 @@
 """
-Actualizacion automatica: busca la ultima version publicada en GitHub (Releases), descarga el .exe,
-lo cambia por el actual y reinicia el programa. Solo funciona en el .exe (no al correr con Python).
+Actualizaciones: busca la ultima version publicada en GitHub (Releases), descarga el .exe,
+lo cambia por el actual y reinicia el programa (solo cuando el usuario pulsa Actualizar). Solo funciona en el .exe (no al correr con Python).
 """
+import ctypes
 import json
 import os
 import re
@@ -73,11 +74,9 @@ def install(url):
 
 
 def restart(args):
-    """Abre el .exe (ya actualizado) como un programa nuevo e independiente."""
-    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
-    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen([sys.executable] + args, cwd=os.path.dirname(sys.executable), env=env,
-                     creationflags=flags, close_fds=True)
+    """Abre el .exe (ya actualizado) como un programa nuevo e independiente, como un doble clic."""
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # que no reuse la carpeta temporal de este proceso
+    os.startfile(sys.executable, "open", subprocess.list2cmdline(args), os.path.dirname(sys.executable))
 
 
 def cleanup_old():
@@ -89,3 +88,14 @@ def cleanup_old():
             return
         except OSError:
             time.sleep(1)
+
+
+def hard_exit():
+    """Cierra este proceso al instante (os._exit desde un hilo puede quedarse colgado en Windows)."""
+    try:
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p          # handle de 64 bits (si no, se trunca)
+        k.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        k.TerminateProcess(k.GetCurrentProcess(), 0)
+    finally:
+        os._exit(0)

@@ -276,7 +276,13 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .console .t{color:var(--faint);margin-right:8px}
 .console .good{color:#7cf0bd}.console .bad{color:#ff8a9a}.console .info{color:#7fe7de}.console .sys{color:var(--gold)}
 
-.ver{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-align:center;margin-top:10px;opacity:.7}
+.ver{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-align:center;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.ver #ver{opacity:.7}
+.upd{width:100%;padding:9px 10px;border-radius:9px;font:600 11.5px "Segoe UI";letter-spacing:.08em;color:#05080f;
+  background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));box-shadow:0 0 16px rgba(200,170,110,.35);animation:updGlow 2.4s ease-in-out infinite}
+.upd:hover{filter:brightness(1.1)}
+.upd:disabled{animation:none;opacity:.55;cursor:default;filter:none}
+@keyframes updGlow{50%{box-shadow:0 0 26px rgba(200,170,110,.6)}}
 .toast{position:fixed;bottom:26px;right:30px;padding:12px 18px;border-radius:10px;background:var(--panel2);border:1px solid var(--gold);color:var(--gold-hi);font-size:13px;letter-spacing:.06em;
   transform:translateY(20px);opacity:0;transition:.3s;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .toast.on{transform:none;opacity:1}
@@ -330,7 +336,8 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
     <div class="av"><img id="meIcon" alt=""></div>
     <div><b id="meName">Sin conexion</b><small><span class="dot" id="meDot"></span><span id="meSub">Abre el cliente de League</span></small></div>
   </div>
-  <div class="ver" id="ver"></div>
+  <div class="ver"><span id="ver"></span>
+    <button class="upd" id="updBtn" style="display:none"></button></div>
 </aside>
 
 <main>
@@ -521,7 +528,6 @@ const TOGGLES = [
   {k:"auto_pick", n:"Elegir campeon", s:"Tu main o el mejor para la partida"},
   {k:"lock_in", n:"Bloquear campeon", s:"Si lo apagas, solo lo selecciona"},
   {k:"auto_runes", n:"Runas", s:"Las de mejor win rate contra tu rival"},
-  {k:"auto_update", n:"Actualizar automaticamente", s:"Instala la version nueva de GitHub (nunca en partida)"},
   {k:"auto_items", n:"Objetos", s:"Set en la tienda segun tu campeon y el equipo enemigo"},
   {k:"auto_spells", n:"Hechizos", s:"Flash donde elijas (D o F) y el mejor en la otra"},
 ];
@@ -864,6 +870,22 @@ $("#firstPick").onchange = async e => { await saveCfg({primer_pick:e.target.valu
   toast(e.target.value==="safe" ? "Sin rival: pick seguro" : "Sin rival: tu main (o pick seguro si no tienes)"); };
 $("#rank").onchange = async e => { await saveCfg({rango_estadisticas:e.target.value}); toast("Rango cambiado"); };
 
+/* ---------- actualizacion (solo si el usuario pulsa el boton) ---------- */
+function renderUpdate(u){
+  const b = $("#updBtn");
+  b.style.display = u ? "block" : "none";
+  if(!u) return;
+  const txt = u.busy ? "Actualizando..." : `Actualizar a v${u.version}`;
+  if(b.textContent !== txt) b.textContent = txt;
+  b.disabled = u.busy || u.blocked;
+  b.title = u.blocked ? "Disponible al terminar la partida o la seleccion de campeon" : `Descarga e instala la v${u.version} y reinicia LoL Auto`;
+}
+$("#updBtn").onclick = async () => {
+  const r = await api("/api/update", {});
+  if(r && r.ok){ $("#updBtn").textContent = "Actualizando..."; $("#updBtn").disabled = true; toast("Descargando la version nueva..."); }
+  else toast((r && r.msg) || "No se pudo actualizar");
+};
+
 /* ---------- bucle ---------- */
 async function loadStatic(){
   const st = await api("/api/static");
@@ -878,6 +900,7 @@ async function tick(){
       if(!S.version && st.updated_from) setTimeout(()=>toast(`Actualizado a v${st.version}`), 600);
       S.version = st.version; $("#ver").textContent = "v" + st.version;
     }
+    renderUpdate(st.update);
     renderSide(st); renderSetup(st); renderLive(st); renderLogs(st.log || []);
   }catch(e){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";

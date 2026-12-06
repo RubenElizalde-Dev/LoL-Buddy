@@ -17,7 +17,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Auto con la partida ya empezada, lee los equipos de la partida y lo pone igual.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
-- **Se actualiza solo**: al abrirse (y cada 3 horas) busca la última versión en Releases, la descarga y se reinicia. Nunca durante una partida ni en selección de campeón. Se puede apagar en Ajustes.
+- **Actualizaciones con un clic**: al abrirse y cada 10 minutos revisa si hay una versión nueva en Releases. Si la hay, aparece el botón **Actualizar a vX** debajo de la versión (abajo a la izquierda); solo se instala si lo pulsas, y no se puede durante una partida ni en selección de campeón.
 - **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, con rivales al azar de cada línea.
 
 ## Cómo usarlo
@@ -69,7 +69,7 @@ compilar.bat               # genera LoL Auto.exe (necesita: pip install pyinstal
 | `ui.html` | La interfaz |
 | `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
 | `simular.py` | Selección de campeón simulada para probar |
-| `updater.py` | Actualización automática desde GitHub Releases |
+| `updater.py` | Busca versiones nuevas en GitHub Releases y las instala al pulsar Actualizar |
 | `preflight.py` | Comprobaciones al arrancar (Edge, League) e instalación con winget |
 | `config.json` | Tus mains y ajustes |
 | `icono.ico` | Icono |

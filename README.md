@@ -20,7 +20,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Guía "Cómo disfrutar mejor la app"**: se abre la primera vez y te ayuda a poner tus mains, tus first picks y tus ajustes paso a paso. Puedes volver a abrirla desde el menú.
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
 - **Actualizaciones con un clic**: al abrirse y cada 10 minutos revisa si hay una versión nueva en Releases. Si la hay, aparece el botón **Actualizar a vX** debajo de la versión (abajo a la izquierda); solo se instala si lo pulsas, y no se puede durante una partida ni en selección de campeón.
-- **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, con rivales al azar de cada línea.
+- **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, como una partida real: baneos de los dos equipos, orden de picks 1-2-2-2-2-1 (a veces empieza el enemigo) y la fase en la que va en todo momento.
 
 ## Cómo usarlo
 

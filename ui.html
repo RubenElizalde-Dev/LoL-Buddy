@@ -201,7 +201,7 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .lane .lt svg{width:40px;height:40px;color:var(--gold)}
 .lane .lt b{font-size:15px;letter-spacing:.16em;text-transform:uppercase;display:block}
 .lane .lt small{font-size:12px;color:var(--muted)}
-.mslots{display:grid;grid-template-columns:repeat(3,minmax(0,170px));gap:14px}
+.mslots{display:grid;grid-template-columns:repeat(5,minmax(0,150px));gap:12px}
 .mslot{width:100%;height:84px;border-radius:10px;position:relative;overflow:hidden;border:1px solid var(--line2);background:#0b1220;transition:.2s;text-align:left}
 .mslot .ci{position:absolute;inset:0;background-size:cover;background-position:center 25%;opacity:.75;transition:.3s}
 .mslot::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.92) 20%,rgba(5,8,15,.2))}
@@ -425,14 +425,14 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 
   <!-- ======== MAINS ======== -->
   <section class="page" id="p-mains">
-    <div class="head"><div><h1 class="goldtxt">Tus mains</h1><p>Hasta 3 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).</p></div></div>
+    <div class="head"><div><h1 class="goldtxt">Tus mains</h1><p>Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).</p></div></div>
     <div class="lanes" id="lanes"></div>
     <p class="note">Si uno de tus mains tiene al menos <b id="noteWr">49%</b> de victorias en esa partida, lo elijo. Si no, elijo el mejor campeon para la partida. Lineas vacias = siempre el mejor del momento.</p>
   </section>
 
   <!-- ======== FIRST PICK ======== -->
   <section class="page" id="p-first">
-    <div class="head"><div><h1 class="goldtxt">First pick</h1><p>Campeones que para ti son seguros cuando todavia no sabes contra quien vas. Hasta 3 por linea, en orden de preferencia.</p></div></div>
+    <div class="head"><div><h1 class="goldtxt">First pick</h1><p>Campeones que para ti son seguros cuando todavia no sabes contra quien vas. Hasta 5 por linea, en orden de preferencia.</p></div></div>
     <div class="lanes" id="fpLanes"></div>
     <p class="note">Si eres first pick o tu rival de linea aun no elige, tomo el primero disponible de esta lista. Si la linea esta vacia, uso lo que elegiste en Ajustes (tu main o un pick seguro). Si tu rival ya eligio, elijo contra el.</p>
   </section>
@@ -723,8 +723,8 @@ function renderMains(){
   if(!S.cfg) return;
   const mains = S.cfg.mains || {}, by = champByName();
   $("#lanes").innerHTML = LANES.map(l=>{
-    const list = (mains[l.k]||[]).slice(0,3);
-    const slots = [0,1,2].map(i=>{
+    const list = (mains[l.k]||[]).slice(0,5);
+    const slots = [0,1,2,3,4].map(i=>{
       const n = list[i];
       if(!n) return i===list.length ? `<button class="mslot empty" data-add="${l.k}"><div><span>+</span><small>Anadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
       const c = by[norm(n)];
@@ -737,7 +737,7 @@ function renderMains(){
         <button class="x" data-del="${l.k}" data-i="${i}" title="Quitar ${n} de tus mains">✕</button>
         <button class="avb" data-avoid="${n}" title="Rivales contra los que NO quieres jugar ${c?c.name:n}">⛔ Evitar</button></div>`;
     }).join("");
-    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 3 mains" : "Sin mains: el mejor del momento"}</small></div></div><div class="mslots">${slots}</div></div>`;
+    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 5 mains" : "Sin mains: el mejor del momento"}</small></div></div><div class="mslots">${slots}</div></div>`;
   }).join("");
   $("#noteWr").textContent = ((S.cfg.main_winrate_minimo||.49)*100).toFixed(1)+"%";
   renderFirst();
@@ -745,8 +745,8 @@ function renderMains(){
 function renderFirst(){
   const fp = S.cfg.first_pick || {}, by = champByName();
   $("#fpLanes").innerHTML = LANES.map(l=>{
-    const list = (fp[l.k]||[]).slice(0,3);
-    const slots = [0,1,2].map(i=>{
+    const list = (fp[l.k]||[]).slice(0,5);
+    const slots = [0,1,2,3,4].map(i=>{
       const n = list[i];
       if(!n) return i===list.length ? `<button class="mslot empty" data-fadd="${l.k}"><div><span>+</span><small>Anadir</small></div></button>` : `<div class="mslot empty" style="opacity:.35;cursor:default"><div><span style="font-size:20px">·</span></div></div>`;
       const c = by[norm(n)];
@@ -755,7 +755,7 @@ function renderFirst(){
         <div class="lab"><i>#${i+1}</i><b>${c?c.name:n}</b></div>
         <button class="x" data-fdel="${l.k}" data-i="${i}" title="Quitar ${n}">✕</button></div>`;
     }).join("");
-    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 3 picks seguros" : (S.cfg.primer_pick==="safe" ? "Vacia: pick seguro automatico" : "Vacia: tu main o pick seguro automatico")}</small></div></div><div class="mslots">${slots}</div></div>`;
+    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 5 picks seguros" : (S.cfg.primer_pick==="safe" ? "Vacia: pick seguro automatico" : "Vacia: tu main o pick seguro automatico")}</small></div></div><div class="mslots">${slots}</div></div>`;
   }).join("");
 }
 $("#fpLanes").onclick = async e => {
@@ -814,10 +814,10 @@ $("#grid").onclick = async e => {
   const b = e.target.closest(".gc"); if(!b) return;
   const p = S.pick; $("#modal").classList.remove("on");
   if(p.mode==="first"){
-    const fp = structuredClone(S.cfg.first_pick || {}); fp[p.lane] = (fp[p.lane]||[]).concat(b.dataset.n).slice(0,3);
+    const fp = structuredClone(S.cfg.first_pick || {}); fp[p.lane] = (fp[p.lane]||[]).concat(b.dataset.n).slice(0,5);
     await saveCfg({first_pick: fp}); toast(`${b.dataset.n} anadido a First pick (${LANES.find(l=>l.k===p.lane).n})`);
   } else if(p.mode==="main"){
-    const mains = structuredClone(S.cfg.mains || {}); mains[p.lane] = (mains[p.lane]||[]).concat(b.dataset.n).slice(0,3);
+    const mains = structuredClone(S.cfg.mains || {}); mains[p.lane] = (mains[p.lane]||[]).concat(b.dataset.n).slice(0,5);
     await saveCfg({mains}); toast(`${b.dataset.n} anadido a ${LANES.find(l=>l.k===p.lane).n}`);
   } else {
     const ev = structuredClone(S.cfg.evitar || {}), c = champByName()[norm(p.main)];

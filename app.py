@@ -175,11 +175,11 @@ class App:
             if "mains" in changes:
                 mains = {}
                 for lane in LANES:
-                    names = [str(n) for n in (changes["mains"].get(lane) or [])][:3]
+                    names = [str(n) for n in (changes["mains"].get(lane) or [])][:5]
                     mains[lane] = names
                 self.cfg["mains"] = mains
             if "first_pick" in changes:
-                self.cfg["first_pick"] = {lane: [str(n) for n in ((changes["first_pick"] or {}).get(lane) or [])][:3]
+                self.cfg["first_pick"] = {lane: [str(n) for n in ((changes["first_pick"] or {}).get(lane) or [])][:5]
                                           for lane in LANES}
             if "evitar" in changes:
                 self.cfg["evitar"] = {str(k): [str(e) for e in v][:10]

@@ -9,10 +9,10 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Acepta la partida** en cuanto aparece.
 - **Banea** al campeón más baneado del parche **de tu línea** (según op.gg), o el más baneado general si no hay línea. Nunca banea a tus mains ni lo que haya seleccionado un aliado.
 - **Elige campeón** según tu línea y tu rival de línea:
-  - Si uno de tus **mains** (máx. 3 por línea) tiene buen win rate en esa partida, elige ese.
+  - Si uno de tus **mains** (máx. 5 por línea) tiene buen win rate en esa partida, elige ese.
   - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).
   - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
-  - **First pick o rival desconocido**: primero tus campeones de la pestaña **First pick** (hasta 3 por línea que para ti son seguros). Si la línea está vacía, tu main o, si no tienes (o si así lo eliges en Ajustes), un **pick seguro** automático: buen win rate y sin counters fuertes.
+  - **First pick o rival desconocido**: primero tus campeones de la pestaña **First pick** (hasta 5 por línea que para ti son seguros). Si la línea está vacía, tu main o, si no tienes (o si así lo eliges en Ajustes), un **pick seguro** automático: buen win rate y sin counters fuertes.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
 - **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Auto con la partida ya empezada, lee los equipos de la partida y lo pone igual.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
@@ -39,11 +39,11 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 
 | Opción | Qué hace |
 |---|---|
-| `mains` | Hasta 3 campeones por línea (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`) en orden de preferencia |
+| `mains` | Hasta 5 campeones por línea (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`) en orden de preferencia |
 | `main_winrate_minimo` | Win rate mínimo para usar un main (por defecto 49%) |
 | `rol_principal_minimo` | Evita picks raros: el campeón debe jugarse en esa línea al menos este % |
 | `flash_tecla` | Tecla de Flash por línea: `"D"` o `"F"` (ej. `{"TOP": "F", "MID": "D", ...}`) |
-| `first_pick` | Hasta 3 campeones seguros por línea para cuando aún no se sabe tu rival |
+| `first_pick` | Hasta 5 campeones seguros por línea para cuando aún no se sabe tu rival |
 | `primer_pick` | Si aún no se sabe tu rival: `"main"` (tu main; si no tienes, pick seguro) o `"safe"` (siempre pick seguro) |
 | `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |

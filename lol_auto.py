@@ -5,7 +5,7 @@ Habla con el cliente de League (LCU API local) y con las estadisticas de op.gg p
   - aceptar la partida automaticamente
   - banear a los campeones MAS BANEADOS del parche (segun op.gg)
   - elegir el mejor campeon para la partida segun tu linea y tu rival de linea:
-      * si uno de tus mains de esa linea (max 3 por linea) es bueno para esa partida, elige ese
+      * si uno de tus mains de esa linea (max 5 por linea) es bueno para esa partida, elige ese
       * si no, elige el mejor campeon disponible para la partida
   - ponerte las runas con mejor win rate para ese campeon contra tu rival
   - hechizos: Flash siempre en D y el mejor segundo hechizo en F
@@ -254,14 +254,14 @@ class AutoChampSelect:
         return self.champ_name.get(cid, str(cid))
 
     def mains(self, opgg_pos=None):
-        """Tus mains (max 3) de esa linea. Sin linea (blind): los de todas las lineas."""
+        """Tus mains (max 5) de esa linea. Sin linea (blind): los de todas las lineas."""
         cfg = self.cfg.get("mains", {})
         if isinstance(cfg, list):          # formato antiguo: una sola lista
-            names = cfg[:3]
+            names = cfg[:5]
         elif opgg_pos:
-            names = (cfg.get(opgg_pos) or [])[:3]
+            names = (cfg.get(opgg_pos) or [])[:5]
         else:
-            names = [n for lane in ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT") for n in (cfg.get(lane) or [])[:3]]
+            names = [n for lane in ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT") for n in (cfg.get(lane) or [])[:5]]
         out = []
         for n in names:
             cid = self.champ_by_name.get(norm(n))

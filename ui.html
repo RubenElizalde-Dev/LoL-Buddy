@@ -287,19 +287,19 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 /* selector de campeones */
 .modal{position:fixed;inset:0;background:rgba(2,4,9,.72);backdrop-filter:blur(6px);display:none;place-items:center;z-index:20}
 .modal.on{display:grid;animation:fade .2s}
-.picker{width:min(860px,92vw);height:min(640px,86vh);display:flex;flex-direction:column}
-.picker .top{display:flex;gap:14px;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+.picker{--gc:clamp(52px,4.4vw,104px);width:clamp(290px,74vw,1600px);height:clamp(340px,86vh,1200px);display:flex;flex-direction:column}
+.picker .top{display:flex;gap:14px;align-items:center;padding:clamp(12px,1.4vw,22px) clamp(12px,1.6vw,26px);border-bottom:1px solid var(--line)}
 .picker input{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--line2);border-radius:8px;padding:12px 14px;color:var(--text);font:14px "Segoe UI";outline:none}
 .picker input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(200,170,110,.12)}
-.plane{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line)}
+.plane{display:flex;gap:8px;flex-wrap:wrap;padding:clamp(8px,1vw,14px) clamp(12px,1.6vw,26px);border-bottom:1px solid var(--line)}
 .plane button{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--muted);font:12px "Segoe UI";cursor:pointer;transition:.15s}
 .plane button svg{width:16px;height:16px}
 .plane button:hover{color:var(--text);border-color:var(--gold)}
 .plane button.on{color:var(--gold-hi);border-color:var(--gold);background:rgba(200,170,110,.12)}
-.grid{flex:1;overflow-y:auto;padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:12px;align-content:start}
+.grid{flex:1;overflow-y:auto;padding:clamp(12px,1.4vw,24px) clamp(12px,1.6vw,26px);display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--gc) + 18px),1fr));gap:clamp(6px,.9vw,16px);align-content:start}
 .gc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;border-radius:8px;transition:.15s}
-.gc img{width:62px;height:62px;border-radius:8px;border:1px solid var(--line)}
-.gc span{font-size:11px;color:var(--muted);text-align:center;line-height:1.2}
+.gc img{width:var(--gc);height:var(--gc);border-radius:8px;border:1px solid var(--line)}
+.gc span{font-size:clamp(10px,.8vw,14px);color:var(--muted);text-align:center;line-height:1.2}
 .gc:hover{background:rgba(200,170,110,.08)} .gc:hover img{border-color:var(--gold)} .gc:hover span{color:var(--gold-hi)}
 
 /* ---------- ajustes ---------- */
@@ -516,6 +516,7 @@ main{container:main / inline-size;min-width:0}
   .wbody h2{font-size:21px}
   .wend .big{font-size:40px}
   .wdots i{width:16px}
+  .picker{width:94vw;height:90vh}
   .picker .top{flex-wrap:wrap}
   .picker .top b{width:100%}
 }

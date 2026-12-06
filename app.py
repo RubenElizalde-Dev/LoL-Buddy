@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.1"
+VERSION = "1.9.2"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -159,7 +159,9 @@ class App:
                     self.phase = None
             except Exception as e:
                 L.log(f"Error: {e}")
-            time.sleep(1)
+            # En la seleccion se mira el cliente 3 veces por segundo: un cambio de linea u orden
+            # en el ultimo segundo se detecta a tiempo.
+            time.sleep(0.3 if self.phase == "ChampSelect" else 1)
 
     def client_alive(self):
         try:

@@ -68,6 +68,8 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
 
+Todas las esperas se ajustan al reloj del cliente: aunque pongas los tiempos al máximo, LoL Buddy acepta, banea y elige al menos 3 segundos antes de que se acabe tu turno.
+
 ## Desde el código
 
 Requiere Python 3 (sin librerías extra).

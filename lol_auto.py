@@ -21,6 +21,7 @@ import re
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -170,10 +171,15 @@ class LCU:
 
 
 # ---------------------------------------------------------------- estadisticas online (op.gg)
+class NotCached(LookupError):
+    """Dato que no esta descargado y no hay tiempo de ir a internet por el."""
+
+
 class Stats:
     def __init__(self, tier):
         self.tier = tier
         self.cache = {}
+        self.local = threading.local()   # .cached_only: True = no se va a internet (fin del turno)
 
     def _get(self, path, ttl=3600, **params):
         params["tier"] = self.tier
@@ -181,6 +187,10 @@ class Stats:
         hit = self.cache.get(url)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
+        if getattr(self.local, "cached_only", False):
+            if hit:
+                return hit[1]   # viejo pero sirve: no hay tiempo de esperar a internet
+            raise NotCached(url)
         r = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
         with urllib.request.urlopen(r, timeout=15) as resp:
             data = json.loads(resp.read()).get("data")
@@ -208,7 +218,7 @@ class Stats:
         """Lista de rivales: win = partidas ganadas por cid contra champion_id."""
         try:
             return self._get(f"/{cid}/{opgg_pos}/counters") or []
-        except urllib.error.HTTPError:
+        except (urllib.error.HTTPError, NotCached):
             return []
 
     def build(self, cid, opgg_pos, enemy=None):
@@ -244,10 +254,14 @@ class AutoChampSelect:
         self.next_ban_try = 0
         self.my_hover = None          # campeon que hoveramos nosotros
         self.loadout_for = None       # (champId, linea, rival) al que ya pusimos runas
-        self.items_for = None         # (champId, enemigos) para el que ya pusimos objetos
+        self.items_for = None         # (champId, linea, enemigos) para el que ya pusimos objetos
+        self.items_retry_at = 0
         self._items_logged = None
         self.announced = False
+        self._prefetched = set()      # (rival, linea) cuyos counters ya se descargaron
+        self.seat = None              # (celda, linea) que tenias; si cambia es que intercambiaste
         self.last_reason = None
+        self.phase_end = None         # cuando se acaba tu turno segun el reloj del cliente
         self.offer_state = None       # 3 opciones que se le dan al usuario (ban o pick) y su cuenta atras
         # Lo que muestra la interfaz de la seleccion actual
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
@@ -303,6 +317,20 @@ class AutoChampSelect:
                 return any(self.champ_by_name.get(norm(e)) == enemy_id for e in enemies)
         return False
 
+    # ---- reloj del cliente: ningun ajuste puede hacer que se te pase el turno
+    SAFETY = 3.0   # segundos de margen antes de que el cliente cierre el turno
+
+    def time_left(self):
+        """Segundos utiles que quedan del turno actual (ya con margen), o None si el cliente no da reloj."""
+        if self.phase_end is None:
+            return None
+        return max(0.0, self.phase_end - time.time() - self.SAFETY)
+
+    def capped(self, secs):
+        """'secs' recortado para que quepa en lo que queda del turno."""
+        left = self.time_left()
+        return float(secs) if left is None else min(float(secs), left)
+
     # ---- 3 opciones para que elijas (si no eliges a tiempo, se toma la primera)
     def offer_seconds(self):
         if not self.cfg.get("dar_opciones", True):
@@ -317,11 +345,19 @@ class AutoChampSelect:
             return options[0] if options else None
         st = self.offer_state
         if not st or st["action"] != action_id or st["kind"] != kind:
+            fit = self.capped(secs)
+            if fit < 1:
+                log(f"Ya casi se acaba el turno: tomo la mejor opción, {self.name(options[0][0])}.")
+                return options[0]
             st = self.offer_state = {"kind": kind, "action": action_id, "options": options[:3],
-                                     "deadline": time.time() + secs, "seconds": secs, "picked": None, "auto": False}
+                                     "deadline": time.time() + fit, "seconds": fit, "picked": None, "auto": False}
             names = ", ".join(self.name(c) for c, _ in st["options"])
+            short = f" (el cliente solo deja {fit:.0f} s)" if fit < secs else ""
             log(f"{'Baneo' if kind == 'ban' else 'Campeón'}: elige una de estas opciones en la ventana "
-                f"({names}). Si no eliges en {secs:g} s, tomo {self.name(st['options'][0][0])}.")
+                f"({names}). Si no eliges en {fit:.0f} s{short}, tomo {self.name(st['options'][0][0])}.")
+        elif self.phase_end is not None:
+            # si el reloj del cliente se adelanta, la cuenta atras tambien
+            st["deadline"] = min(st["deadline"], self.phase_end - self.SAFETY)
         self.view["choice"] = {"kind": kind, "seconds": st["seconds"],
                                "left": max(0.0, st["deadline"] - time.time()), "picked": st["picked"], "auto": st["auto"],
                                "options": [{"id": c, "why": why} for c, why in st["options"]]}
@@ -350,12 +386,15 @@ class AutoChampSelect:
 
     # ---- fases
     def tick(self):
-        phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
+        phase = self.last_phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
+        self.stats.local.cached_only = False
         if phase == "ReadyCheck":
             if self.cfg.get("auto_accept", True):
                 rc = self.lcu.get("/lol-matchmaking/v1/ready-check") or {}
                 if rc.get("playerResponse") == "None":
-                    time.sleep(self.cfg.get("accept_delay_seconds", 1))
+                    # El cliente da ~10 s para aceptar: nunca se espera mas alla de los 6 s.
+                    waited = rc.get("timer") if isinstance(rc.get("timer"), (int, float)) else 0
+                    time.sleep(max(0.0, min(float(self.cfg.get("accept_delay_seconds", 1)), 6 - waited)))
                     self.lcu.post("/lol-matchmaking/v1/ready-check/accept")
                     log("Partida encontrada: la acepté por ti.")
         elif phase == "ChampSelect":
@@ -433,6 +472,9 @@ class AutoChampSelect:
             self.announced = True
 
         actions = [a for group in s.get("actions", []) for a in group]
+        if self.seat and self.seat != (cell, pos):
+            self.seat_changed(self.seat, cell, pos, me, actions)
+        self.seat = (cell, pos)
         banned = set(s.get("bans", {}).get("myTeamBans", []) + s.get("bans", {}).get("theirTeamBans", []))
         banned |= {a["championId"] for a in actions if a["type"] == "ban" and a["completed"]}
         enemies = {p["championId"] for p in s.get("theirTeam", [])}
@@ -444,7 +486,12 @@ class AutoChampSelect:
         for st in (banned, enemies, allies, ally_intent, taken):
             st.discard(0)
 
-        timer_phase = (s.get("timer") or {}).get("phase", "")
+        timer = s.get("timer") or {}
+        timer_phase = timer.get("phase", "")
+        left_ms = timer.get("adjustedTimeLeftInPhase")
+        self.phase_end = (time.time() + left_ms / 1000
+                          if isinstance(left_ms, (int, float)) and left_ms > 0 and not timer.get("isInfinite")
+                          else None)
         # En que momento de la seleccion estamos (para el titulo de la interfaz)
         my_locked = any(a["type"] == "pick" and a["actorCellId"] == cell and a["completed"] for a in actions)
         if timer_phase == "FINALIZATION":
@@ -475,6 +522,10 @@ class AutoChampSelect:
             bans=sorted(banned))
         ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken,
                    ally_intent=ally_intent, enemies=enemies)
+        self.prefetch_counters(enemies)
+        # En los ultimos segundos del turno se decide solo con lo ya descargado: si te cambian
+        # de linea u orden al final, no se pierde el turno esperando a internet.
+        self.stats.local.cached_only = self.phase_end is not None and self.phase_end - time.time() < 8
         my_actions = [a for a in actions if a["actorCellId"] == cell and not a["completed"]
                       and a["id"] not in self.done_actions]
         # Si bloqueaste o baneaste a mano en el cliente, se quitan las opciones de la ventana
@@ -489,9 +540,56 @@ class AutoChampSelect:
                 self.do_pick(a, me, ctx)
 
         if me.get("championId"):
-            self.set_loadout(me["championId"], opgg_pos, enemies)
-            if self.cfg.get("auto_items", True):
-                self.update_items(me["championId"], opgg_pos, enemies)
+            pick_pending = any(a["type"] == "pick" and a["id"] not in self.done_actions for a in my_actions)
+            # Runas, hechizos y objetos SI van a internet (necesitan los datos de tu linea), pero si tu
+            # pick sigue pendiente en los ultimos segundos se dejan para despues: primero bloquear.
+            if not (self.stats.local.cached_only and pick_pending):
+                self.stats.local.cached_only = False
+                self.set_loadout(me["championId"], opgg_pos, enemies)
+                if self.cfg.get("auto_items", True):
+                    self.update_items(me["championId"], opgg_pos, enemies)
+
+    def prefetch_counters(self, enemies):
+        """Descarga de fondo los counters del rival de CADA linea: si te cambian de linea
+        en el ultimo segundo, no hay que esperar a internet para decidir."""
+        todo = []
+        for lane in LCU_TO_OPGG.values():
+            try:
+                vs = self.enemy_laner(lane, enemies)
+            except Exception:
+                return
+            if vs and (vs, lane) not in self._prefetched:
+                self._prefetched.add((vs, lane))
+                todo.append((vs, lane))
+
+        def run():
+            for vs, lane in todo:
+                try:
+                    self.stats.counters(vs, lane)
+                except Exception:
+                    self._prefetched.discard((vs, lane))   # se reintenta en otro momento
+        if todo:
+            threading.Thread(target=run, daemon=True).start()
+
+    def seat_changed(self, old, cell, pos, me, actions):
+        """Intercambiaste linea u orden de seleccion: se olvida lo calculado para tu sitio anterior."""
+        old_cell, old_pos = old
+        if pos != old_pos:
+            log(f"Cambiaste de línea: ahora juegas {LANE_NAMES.get(pos, 'sin línea')}. Recalculo tu campeón y tu baneo.")
+        if cell != old_cell:
+            order = [a["actorCellId"] for a in actions if a["type"] == "pick" and a.get("isAllyAction", True)]
+            order = [c for i, c in enumerate(order) if c not in order[:i]]
+            n = f"el pick {order.index(cell) + 1} de tu equipo" if cell in order else "otro turno"
+            log(f"Cambiaste el orden de selección: ahora eres {n}. Recalculo tu campeón.")
+        if self.offer_state and not self.offer_state["picked"]:
+            self.end_offer()   # las opciones eran para tu sitio anterior
+        # Lo que este hovereado ahora (tuyo o heredado del otro jugador) se puede cambiar
+        # por la mejor opcion de tu nuevo sitio; no se toma como eleccion tuya.
+        mine = next((a for a in actions if a["type"] == "pick" and a["actorCellId"] == cell
+                     and not a["completed"]), None)
+        self.my_hover = me.get("championPickIntent") or (mine or {}).get("championId") or None
+        self.loadout_for = self.items_for = self._items_logged = None
+        self.view.update(hover=None, reason=None, reason_vs=None, choice=None)
 
     # ---- baneo
     def retry_ok(self, action, what):
@@ -518,7 +616,7 @@ class AutoChampSelect:
                 return
         first = self.attempts.get(action["id"], 0) <= 1
         if first and not offering:
-            time.sleep(self.cfg.get("ban_delay_seconds", 1.5))
+            time.sleep(self.capped(self.cfg.get("ban_delay_seconds", 1.5)))
         protect = self.my_champions() | ctx["ally_intent"] | ctx["banned"] | ctx["taken"]
         try:
             ranking = self.stats.most_banned()
@@ -571,9 +669,9 @@ class AutoChampSelect:
         self.ban_rejects[cid] = self.ban_rejects.get(cid, 0) + 1
         if self.ban_rejects[cid] >= 2:
             self.failed_bans.add(cid)
-        self.next_ban_try = time.time() + self.cfg.get("ban_retry_seconds", 3)
-        log(f"  El cliente aún no deja banear a {self.name(cid)}; lo intento de nuevo en "
-            f"{self.cfg.get('ban_retry_seconds', 3)} s.")
+        wait = self.capped(self.cfg.get("ban_retry_seconds", 3))
+        self.next_ban_try = time.time() + wait
+        log(f"  El cliente aún no deja banear a {self.name(cid)}; lo intento de nuevo en {wait:.0f} s.")
 
     def diagnose(self, action, raw, protect, ranking):
         """Guarda lo que mando el cliente al banear, para poder depurar."""
@@ -759,7 +857,7 @@ class AutoChampSelect:
         if not self.retry_ok(action, "elegir campeon"):
             return
         if self.attempts[action["id"]] == 1 and not self.offer_state:
-            time.sleep(self.cfg.get("pick_delay_seconds", 2))
+            time.sleep(self.capped(self.cfg.get("pick_delay_seconds", 2)))
         if self.cfg.get("lock_in", True):
             if not self.complete(action["id"], choice):
                 return  # se reintenta en el siguiente segundo
@@ -876,14 +974,16 @@ class AutoChampSelect:
         return self._items
 
     def update_items(self, cid, opgg_pos, enemies):
-        key = (cid, frozenset(enemies))
-        if getattr(self, "items_for", None) == key:
+        key = (cid, opgg_pos, frozenset(enemies))   # con la linea: si te la cambian, se rehace
+        if getattr(self, "items_for", None) == key or time.time() < getattr(self, "items_retry_at", 0):
             return
         self.items_for = key
         try:
             self.set_items(cid, opgg_pos, enemies)
         except Exception as e:
-            log(f"No pude poner el set de objetos: {e}")
+            log(f"No pude poner el set de objetos ({e}); lo intento de nuevo en 10 s.")
+            self.items_for = None
+            self.items_retry_at = time.time() + 10
 
     def set_items(self, cid, opgg_pos, enemies):
         opgg_pos = opgg_pos or self.stats.main_position(cid)
@@ -1161,7 +1261,8 @@ def main():
                 bot.lcu = lcu = connect()
         except Exception as e:
             log(f"Error: {e}")
-        time.sleep(1)
+        # En la seleccion se mira el cliente 3 veces por segundo para reaccionar a tiempo a los cambios
+        time.sleep(0.3 if getattr(bot, "last_phase", None) == "ChampSelect" else 1)
 
 
 if __name__ == "__main__":

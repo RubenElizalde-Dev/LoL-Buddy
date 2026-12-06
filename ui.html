@@ -378,6 +378,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
   background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));box-shadow:0 0 16px rgba(200,170,110,.35);animation:updGlow 2.4s ease-in-out infinite}
 .upd:hover{filter:brightness(1.1)}
 .upd:disabled{animation:none;opacity:.55;cursor:default;filter:none}
+.updNote{margin-top:-2px;font-size:10.5px;line-height:1.35;letter-spacing:.02em;color:var(--gold-hi);text-transform:none}
 @keyframes updGlow{50%{box-shadow:0 0 26px rgba(200,170,110,.6)}}
 .toast{position:fixed;bottom:26px;right:30px;padding:12px 18px;border-radius:10px;background:var(--panel2);border:1px solid var(--gold);color:var(--gold-hi);font-size:13px;letter-spacing:.06em;
   transform:translateY(20px);opacity:0;transition:.3s;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -503,6 +504,7 @@ main{container:main / inline-size;min-width:0}
   .who > div:last-child{display:none}
   .ver{margin-top:0;width:100%} .credits{display:none}
   .upd{font-size:9.5px;padding:7px 2px;letter-spacing:0}
+  .updNote{font-size:9px}
   main{padding:22px 20px 26px}
 }
 /* muy estrecha: el menu pasa arriba */
@@ -522,6 +524,7 @@ main{container:main / inline-size;min-width:0}
   .who .av{width:34px;height:34px}
   .ver{width:auto;margin:0} .ver #ver{display:none}
   .upd{width:auto;padding:7px 8px}
+  .updNote{display:none !important}
   main{height:auto;min-height:0;padding:16px 14px 22px}
   .console{height:calc(100vh - 170px);min-height:260px}
   .toast{left:14px;right:14px;bottom:14px;text-align:center}
@@ -578,7 +581,8 @@ main{container:main / inline-size;min-width:0}
   </div>
   <div class="ver"><span id="ver"></span>
     <div class="credits">Creada por tu amigo <b>Kodda</b><br>(Ruben Elizalde)</div>
-    <button class="upd" id="updBtn" style="display:none"></button></div>
+    <button class="upd" id="updBtn" style="display:none"></button>
+    <div class="updNote" id="updNote" style="display:none"></div></div>
 </aside>
 
 <main>
@@ -1222,10 +1226,13 @@ $("#rank").onchange = async e => { await saveCfg({rango_estadisticas:e.target.va
 function renderUpdate(u){
   const b = $("#updBtn");
   b.style.display = u ? "block" : "none";
-  if(!u) return;
+  if(!u){ $("#updNote").style.display = "none"; return; }
   const txt = u.busy ? "Actualizando..." : `Actualizar a v${u.version}`;
   if(b.textContent !== txt) b.textContent = txt;
   b.disabled = u.busy || u.blocked;
+  const n = $("#updNote");
+  n.style.display = u.blocked && !u.busy ? "block" : "none";
+  n.textContent = "No se puede actualizar en plena partida o seleccion de campeon. Podras hacerlo al terminar.";
   b.title = u.blocked ? "Disponible al terminar la partida o la seleccion de campeon" : `Descarga e instala la v${u.version} y reinicia LoL Buddy`;
 }
 $("#updBtn").onclick = async () => {

@@ -49,6 +49,7 @@ DEFAULT_CONFIG = {
     "ban_delay_seconds": 1.5, "ban_retry_seconds": 3, "activo": True, "evitar": {}, "primer_pick": "main", "tutorial_visto": False,
     "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
+    "dar_opciones": True, "opciones_segundos": 10,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -57,6 +58,7 @@ EDITABLE = {
     "auto_runes": bool, "auto_spells": bool, "auto_items": bool, "tutorial_visto": bool, "primer_pick": str, "main_winrate_minimo": float,
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
+    "dar_opciones": bool, "opciones_segundos": float,
 }
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
@@ -382,6 +384,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/league_dismiss":
                 APP.setup.dismissed = True
                 return self.json({"ok": True})
+            if self.path == "/api/choose":   # elegiste una de las 3 opciones (ban o pick)
+                shown = APP.sim_bot or APP.bot
+                ok = bool(shown) and shown.user_choose(int(data.get("id") or 0))
+                return self.json({"ok": ok})
+            if self.path == "/api/quit":   # se abrio otra version de LoL Buddy y toma su lugar
+                L.log("Se abrió otra versión de LoL Buddy; esta se cierra.")
+                threading.Timer(0.3, lambda: os._exit(0)).start()
+                return self.json({"ok": True})
             if self.path == "/api/bye":   # la ventana se esta cerrando (o recargando)
                 APP.bye_at = time.time()
                 return self.json({"ok": True})
@@ -559,6 +569,60 @@ def update_check_loop():
         time.sleep(UPDATE_CHECK_SECONDS)
 
 
+def running_version(url):
+    """Version del LoL Buddy que ya esta abierto en el puerto (None si no responde)."""
+    try:
+        with urllib.request.urlopen(url + "api/state", timeout=3) as r:
+            return json.loads(r.read()).get("version") or "?"
+    except Exception:
+        return None
+
+
+def port_owner_pids():
+    """Procesos que escuchan en el puerto de LoL Buddy (para cerrar una version vieja)."""
+    try:
+        if L.MAC:
+            out = subprocess.run(["lsof", "-ti", f"tcp:{PORT}", "-sTCP:LISTEN"], capture_output=True,
+                                 text=True, timeout=10).stdout
+            return [int(x) for x in out.split()]
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        return list({int(l.split()[-1]) for l in out.splitlines()
+                     if f"127.0.0.1:{PORT} " in l and "LISTEN" in l.upper()})
+    except Exception:
+        return []
+
+
+def replace_old_instance(url):
+    """Si esta abierta otra version (p. ej. la anterior sigue de fondo), se cierra para abrir esta.
+    Devuelve True si el puerto quedo libre."""
+    other = running_version(url)
+    if other == VERSION:
+        return False          # es esta misma version: solo se abre la ventana
+    L.log(f"Estaba abierta otra versión de LoL Buddy ({other or 'desconocida'}); la cierro para abrir la v{VERSION}.")
+    try:  # versiones nuevas: se cierran solas al pedirlo
+        req = urllib.request.Request(url + "api/quit", data=b"{}", method="POST")
+        urllib.request.urlopen(req, timeout=3).read()
+    except Exception:
+        pass
+    for i in range(20):
+        time.sleep(0.5)
+        if not running_version(url):
+            return True
+        if i == 4:  # versiones viejas no tienen /api/quit: se cierra el proceso
+            for pid in port_owner_pids():
+                if pid != os.getpid():
+                    try:
+                        if L.MAC:
+                            os.kill(pid, 9)
+                        else:
+                            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    except Exception:
+                        pass
+    return not running_version(url)
+
+
 UPDATED_FROM = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--updated-from=")), None)
 
 
@@ -568,9 +632,18 @@ def main():
     try:
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
-        # Ya hay uno abierto: solo abre la ventana.
-        open_window(url)
-        return
+        server = None
+        # Ya hay uno abierto: si es otra version (la vieja seguia de fondo), se cierra y se abre esta.
+        if replace_old_instance(url):
+            for _ in range(10):
+                try:
+                    server = Server(("127.0.0.1", PORT), Handler)
+                    break
+                except OSError:
+                    time.sleep(0.5)
+        if not server:
+            open_window(url)   # es esta misma version: solo abre la ventana
+            return
     SERVER = server
     if updater.FROZEN:
         threading.Thread(target=updater.cleanup_old, daemon=True).start()

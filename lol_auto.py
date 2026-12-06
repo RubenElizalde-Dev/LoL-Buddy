@@ -248,11 +248,12 @@ class AutoChampSelect:
         self._items_logged = None
         self.announced = False
         self.last_reason = None
+        self.offer_state = None       # 3 opciones que se le dan al usuario (ban o pick) y su cuenta atras
         # Lo que muestra la interfaz de la seleccion actual
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
                      "reason": None, "reason_vs": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
-                     "items": None, "items_note": None, "skills": None}
+                     "items": None, "items_note": None, "skills": None, "choice": None}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -301,6 +302,51 @@ class AutoChampSelect:
             if self.champ_by_name.get(norm(main_name)) == main_id:
                 return any(self.champ_by_name.get(norm(e)) == enemy_id for e in enemies)
         return False
+
+    # ---- 3 opciones para que elijas (si no eliges a tiempo, se toma la primera)
+    def offer_seconds(self):
+        if not self.cfg.get("dar_opciones", True):
+            return 0
+        return max(0.0, float(self.cfg.get("opciones_segundos", 10)))
+
+    def offer(self, kind, action_id, options):
+        """Muestra las opciones y devuelve el campeon elegido, o None mientras corre la cuenta atras.
+        options: [(campeon, motivo)] con la mejor primero."""
+        secs = self.offer_seconds()
+        if secs <= 0 or len(options) < 2:
+            return options[0] if options else None
+        st = self.offer_state
+        if not st or st["action"] != action_id or st["kind"] != kind:
+            st = self.offer_state = {"kind": kind, "action": action_id, "options": options[:3],
+                                     "deadline": time.time() + secs, "seconds": secs, "picked": None, "auto": False}
+            names = ", ".join(self.name(c) for c, _ in st["options"])
+            log(f"{'Baneo' if kind == 'ban' else 'Campeón'}: elige una de estas opciones en la ventana "
+                f"({names}). Si no eliges en {secs:g} s, tomo {self.name(st['options'][0][0])}.")
+        self.view["choice"] = {"kind": kind, "seconds": st["seconds"],
+                               "left": max(0.0, st["deadline"] - time.time()), "picked": st["picked"], "auto": st["auto"],
+                               "options": [{"id": c, "why": why} for c, why in st["options"]]}
+        if st["picked"]:
+            return next(o for o in st["options"] if o[0] == st["picked"])
+        if time.time() >= st["deadline"]:
+            st["picked"] = st["options"][0][0]
+            st["auto"] = True
+            self.view["choice"].update(picked=st["picked"], auto=True)
+            log(f"No elegiste a tiempo: tomo la mejor opción, {self.name(st['picked'])}.")
+            return st["options"][0]
+        return None
+
+    def user_choose(self, cid):
+        """El usuario eligio una de las opciones en la ventana."""
+        st = self.offer_state
+        if not st or st["picked"] or cid not in [c for c, _ in st["options"]]:
+            return False
+        st["picked"] = cid
+        log(f"Elegiste a {self.name(cid)}.")
+        return True
+
+    def end_offer(self):
+        self.offer_state = None
+        self.view["choice"] = None
 
     # ---- fases
     def tick(self):
@@ -431,6 +477,9 @@ class AutoChampSelect:
                    ally_intent=ally_intent, enemies=enemies)
         my_actions = [a for a in actions if a["actorCellId"] == cell and not a["completed"]
                       and a["id"] not in self.done_actions]
+        # Si bloqueaste o baneaste a mano en el cliente, se quitan las opciones de la ventana
+        if self.offer_state and self.offer_state["action"] not in {a["id"] for a in my_actions}:
+            self.end_offer()
         for a in my_actions:
             # En PLANNING el cliente marca el ban "en curso" pero aun no deja banear.
             if (a["type"] == "ban" and a["isInProgress"] and timer_phase != "PLANNING"
@@ -463,10 +512,12 @@ class AutoChampSelect:
         raw = self.lcu.get("/lol-champ-select/v1/bannable-champion-ids")
         # Algunas colas siempre devuelven [-1] aqui; entonces no se filtra y el cliente confirma.
         bannable = {c for c in to_id_list(raw) if c > 0}
-        if not self.retry_ok(action, "banear"):
-            return
-        first = self.attempts[action["id"]] == 1
-        if first:
+        offering = self.offer_seconds() > 0
+        if not offering or self.attempts.get(action["id"]):
+            if not self.retry_ok(action, "banear"):
+                return
+        first = self.attempts.get(action["id"], 0) <= 1
+        if first and not offering:
             time.sleep(self.cfg.get("ban_delay_seconds", 1.5))
         protect = self.my_champions() | ctx["ally_intent"] | ctx["banned"] | ctx["taken"]
         try:
@@ -474,7 +525,7 @@ class AutoChampSelect:
         except Exception as e:
             log(f"No pude leer los mas baneados de internet ({e}).")
             ranking = []
-        if first:
+        if first and not self.offer_state:
             self.diagnose(action, raw, protect, ranking)
         candidates = [(c, r) for c, r in ranking
                       if (not bannable or c in bannable) and c not in protect and c not in self.failed_bans]
@@ -492,12 +543,28 @@ class AutoChampSelect:
                 log(f"No pude leer los campeones de tu linea ({e}); baneo el mas baneado general.")
         if not candidates:
             log("No encontré a quién banear; banea tú a mano.")
+            self.end_offer()
             self.done_actions.add(action["id"])
             return
-        cid, rate = candidates[0]
+        rates = dict(candidates)
+        options = [(c, f"lo banean en el {r:.0%} de las partidas") for c, r in candidates[:3]]
+        st = self.offer_state
+        if st and st["kind"] == "ban" and st["action"] == action["id"] and st["picked"] and st["picked"] not in rates:
+            st = None   # tu eleccion ya no se puede banear: se muestran opciones nuevas
+            self.offer_state = None
+        picked = self.offer("ban", action["id"], options)
+        if not picked:
+            return   # esperando a que elijas
+        cid = picked[0]
+        rate = rates[cid]
+        if not self.attempts.get(action["id"]):
+            self.attempts[action["id"]] = 1
         if self.complete(action["id"], cid):
-            log(f"Baneé a {self.name(cid)}: es el más baneado {where} (lo banean en el {rate:.0%} de las partidas).")
+            mine = self.offer_state and self.offer_state.get("picked") == cid and cid != candidates[0][0]
+            why = "lo elegiste tú" if mine else f"es el más baneado {where}"
+            log(f"Baneé a {self.name(cid)}: {why} (lo banean en el {rate:.0%} de las partidas).")
             self.view.update(ban=cid, ban_rate=rate)
+            self.end_offer()
             self.done_actions.add(action["id"])
             return
         # Solo se descarta al campeon si el cliente lo rechaza dos veces.
@@ -664,9 +731,34 @@ class AutoChampSelect:
                 self.view.update(hover=choice, reason=why, reason_vs=getattr(self, "_choice_vs", None))
             return
 
+        if why != "lo elegiste tú" and self.offer_seconds() > 0:
+            st = self.offer_state
+            if not st or st["action"] != action["id"] or st["kind"] != "pick":
+                pickable = set(to_id_list(self.lcu.get("/lol-champ-select/v1/pickable-champion-ids")))
+                options = [(choice, why)] + self.more_options(ctx, pickable, choice)
+                self._offer_vs = getattr(self, "_choice_vs", None)
+            else:
+                options = [o for o in st["options"] if o[0] not in unavailable] or [(choice, why)]
+                if st["picked"] and st["picked"] in unavailable:
+                    self.offer_state = None   # te lo quitaron: opciones nuevas
+            picked = self.offer("pick", action["id"], options)
+            if not picked:
+                # mientras eliges, en el cliente se ve la mejor opcion (o la que elegiste)
+                show = (self.offer_state or {}).get("picked") or options[0][0]
+                if self.my_hover != show:
+                    self.lcu.patch(path, {"championId": show})
+                    self.my_hover = show
+                self.view.update(hover=show, reason=dict(options).get(show, why),
+                                 reason_vs=getattr(self, "_offer_vs", None))
+                return
+            choice, why = picked
+            self._choice_vs = getattr(self, "_offer_vs", None)
+            if self.offer_state and self.offer_state["picked"] == choice and choice != options[0][0]:
+                why = "lo elegiste tú de las opciones"
+                self._choice_vs = None
         if not self.retry_ok(action, "elegir campeon"):
             return
-        if self.attempts[action["id"]] == 1:
+        if self.attempts[action["id"]] == 1 and not self.offer_state:
             time.sleep(self.cfg.get("pick_delay_seconds", 2))
         if self.cfg.get("lock_in", True):
             if not self.complete(action["id"], choice):
@@ -678,7 +770,22 @@ class AutoChampSelect:
         self.my_hover = choice
         self.view.update(pick=choice, hover=choice, reason=why,
                          reason_vs=getattr(self, "_choice_vs", None) if why != "lo elegiste tú" else None)
+        self.end_offer()
         self.done_actions.add(action["id"])
+
+    def more_options(self, ctx, pickable, first, n=2):
+        """Las siguientes mejores opciones despues de 'first' (misma logica, quitando las anteriores)."""
+        out, skip = [], {first}
+        for _ in range(n):
+            try:
+                c, why = self.choose(dict(ctx, taken=ctx["taken"] | skip), pickable)
+            except Exception:
+                break
+            if not c or c in skip:
+                break
+            out.append((c, why.replace("es la mejor opción", "también es buena opción")))
+            skip.add(c)
+        return out
 
     def action_done(self, action_id):
         s = self.lcu.get("/lol-champ-select/v1/session") or {}

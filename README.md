@@ -13,6 +13,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
   - Si no, elige el **mejor campeón para la partida** (solo campeones que de verdad se juegan en esa línea).
   - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
   - **First pick o rival desconocido**: primero tus campeones de la pestaña **First pick** (hasta 5 por línea que para ti son seguros). Si la línea está vacía, tu main o, si no tienes (o si así lo eliges en Ajustes), un **pick seguro** automático: buen win rate y sin counters fuertes.
+- **Tú decides entre 3 opciones**: antes de banear y antes de elegir campeón, la ventana te muestra las 3 mejores opciones con su motivo. Haz clic en una; si no eliges en 10 segundos, tomo la mejor. Se puede apagar o cambiar el tiempo en **Ajustes**.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
 - **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Buddy con la partida ya empezada, lee los equipos de la partida y lo pone igual.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
@@ -20,6 +21,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Guía "Cómo disfrutar mejor la app"**: se abre la primera vez y te ayuda a poner tus mains, tus first picks y tus ajustes paso a paso. Puedes volver a abrirla desde el menú.
 - **Se apaga al cerrar la ventana**: unos segundos después de cerrarla, LoL Buddy se cierra y deja de elegir por ti.
 - **Interfaz** con tu campeón en vivo, baneo, hechizos, runas, equipos, editor de mains, ajustes y registro.
+- **Si había una versión vieja abierta**, la nueva la cierra y toma su lugar (antes se abría la ventana de la vieja).
 - **Actualizaciones con un clic**: al abrirse y cada 10 minutos revisa si hay una versión nueva en Releases. Si la hay, aparece el botón **Actualizar a vX** debajo de la versión (abajo a la izquierda); solo se instala si lo pulsas, y no se puede durante una partida ni en selección de campeón.
 - **Simulación**: prueba todo sin entrar en cola y sin tocar tu cliente, como una partida real: baneos de los dos equipos, orden de picks 1-2-2-2-2-1 (a veces empieza el enemigo) y la fase en la que va en todo momento.
 
@@ -61,6 +63,8 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `first_pick` | Hasta 5 campeones seguros por línea para cuando aún no se sabe tu rival |
 | `primer_pick` | Si aún no se sabe tu rival: `"main"` (tu main; si no tienes, pick seguro) o `"safe"` (siempre pick seguro) |
 | `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
+| `dar_opciones` | `true` = te muestra 3 opciones antes de banear y de elegir |
+| `opciones_segundos` | Segundos para elegir una de las 3 opciones antes de tomar la mejor (por defecto 10) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
 

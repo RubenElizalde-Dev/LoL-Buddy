@@ -194,13 +194,13 @@ class FakeLCU:
             return {"step": 1, "title": "Planificación", "text": "Le enseño a tu equipo el campeón que pienso elegir."}
         if st == "bans":
             text = ("Tu baneo ya está puesto. Esperando a los demás..." if self.ban["completed"]
-                    else "Baneando al campeón más peligroso de tu línea...")
+                    else "Elige a quién banear en las 3 opciones; si no eliges, baneo al más peligroso de tu línea.")
             return {"step": 1, "title": "Seleccionando baneos", "text": text}
         if st == "picks":
             cur = self.turns[self.turn] if self.turn < len(self.turns) else []
             n = f"Turno {self.turn + 1} de {len(self.turns)}"
             if self.my_cell in cur and not self.pick["completed"]:
-                return {"step": 2, "title": "¡Es tu turno!", "text": f"{n}: elijo y bloqueo el mejor campeón para ti..."}
+                return {"step": 2, "title": "¡Es tu turno!", "text": f"{n}: elige una de las 3 opciones; si no eliges, bloqueo la mejor."}
             who = "el equipo enemigo" if cur and cur[0] >= 5 else "tus aliados"
             extra = " Tu campeón ya está bloqueado." if self.pick["completed"] else ""
             return {"step": 2, "title": "Selección de campeón",
@@ -335,6 +335,7 @@ def main():
     cfg["accept_delay_seconds"] = 0
     cfg["ban_delay_seconds"] = 0
     cfg["ban_retry_seconds"] = 0
+    cfg["dar_opciones"] = False   # en consola no hay ventana para elegir
     real = L.connect()
     perks = real.get("/lol-perks/v1/perks") or []
     perk_names = {p["id"]: p["name"] for p in perks}

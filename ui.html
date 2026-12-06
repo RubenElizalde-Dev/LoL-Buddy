@@ -48,7 +48,7 @@ aside{
 }
 aside::after{content:"";position:absolute;right:-1px;top:12%;height:30%;width:1px;background:linear-gradient(transparent,var(--gold),transparent)}
 .brand{display:flex;align-items:center;gap:12px;padding:0 6px}
-.brand svg{width:40px;height:40px;filter:drop-shadow(0 0 10px rgba(200,170,110,.35))}
+.brand svg{width:46px;height:46px;flex:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}
 .brand b{font-size:18px;letter-spacing:.14em;display:block;white-space:nowrap}
 .brand small{color:var(--muted);font-size:11px;letter-spacing:.18em;text-transform:uppercase}
 nav{display:flex;flex-direction:column;gap:4px;margin-top:6px}
@@ -512,12 +512,45 @@ main{container:main / inline-size;min-width:0}
 
 <aside>
   <div class="brand">
-    <svg viewBox="0 0 48 48" fill="none">
-      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0e6d2"/><stop offset=".6" stop-color="#c8aa6e"/><stop offset="1" stop-color="#785a28"/></linearGradient></defs>
-      <path d="M24 3 43 14v20L24 45 5 34V14z" stroke="url(#g)" stroke-width="2"/>
-      <path d="M24 10 37 17.5v13L24 38l-13-7.5v-13z" stroke="#0ac8b9" stroke-width="1.4" opacity=".8"/>
-      <path d="M18 17v14h12" stroke="url(#g)" stroke-width="3" stroke-linecap="square"/>
-    </svg>
+    <svg viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bdSkin" cx=".38" cy=".3" r=".8">
+      <stop offset="0" stop-color="#c88a48"/><stop offset=".7" stop-color="#a8703a"/><stop offset="1" stop-color="#8a5a2b"/>
+    </radialGradient>
+    <radialGradient id="bdBelly" cx=".45" cy=".35" r=".75">
+      <stop offset="0" stop-color="#ecc487"/><stop offset="1" stop-color="#cf9a5c"/>
+    </radialGradient>
+  </defs>
+  <g stroke="#2a1708" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M62 196 C34 204 14 196 8 182 C24 186 40 180 58 168 Z" fill="#9a6532"/>
+    <ellipse cx="84" cy="230" rx="32" ry="17" fill="#9a6532"/>
+    <ellipse cx="162" cy="232" rx="32" ry="17" fill="#9a6532"/>
+    <path d="M60 150 C56 104 82 86 122 86 C170 86 198 112 198 158 C198 206 166 234 124 234 C84 234 62 204 60 150 Z" fill="url(#bdSkin)"/>
+    <path d="M84 168 C84 132 104 118 128 118 C156 118 176 134 176 170 C176 204 156 222 130 222 C102 222 84 202 84 168 Z" fill="url(#bdBelly)" stroke-width="0"/>
+    <path d="M70 92 C64 52 94 22 140 22 C176 22 206 30 226 50 C242 66 238 94 218 104 C186 118 124 120 92 114 C78 111 72 104 70 92 Z" fill="url(#bdSkin)"/>
+    <path d="M86 126 C96 140 106 150 118 156" fill="none" stroke-width="22"/>
+    <path d="M86 126 C96 140 106 150 118 156" fill="none" stroke="#a8703a" stroke-width="12"/>
+    <path d="M178 126 C170 140 160 150 146 158" fill="none" stroke-width="22"/>
+    <path d="M178 126 C170 140 160 150 146 158" fill="none" stroke="#a8703a" stroke-width="12"/>
+  </g>
+  <g fill="#a8703a" stroke="#2a1708" stroke-width="4">
+    <circle cx="121" cy="158" r="7"/><circle cx="143" cy="160" r="7"/>
+  </g>
+  <g fill="#7a4a20">
+    <circle cx="80" cy="60" r="5"/><circle cx="72" cy="80" r="4.5"/><circle cx="66" cy="120" r="4.5"/><circle cx="62" cy="142" r="4"/>
+  </g>
+  <ellipse cx="128" cy="54" rx="17" ry="14" fill="#6b3f18"/>
+  <circle cx="129" cy="55" r="10" fill="#f5d33a" stroke="#2a1708" stroke-width="4"/>
+  <circle cx="130" cy="55" r="4.5" fill="#2a1708"/>
+  <circle cx="126" cy="51" r="2.5" fill="#fff"/>
+  <ellipse cx="206" cy="52" rx="7" ry="4.5" fill="#2a1708" transform="rotate(-20 206 52)"/>
+  <ellipse cx="116" cy="88" rx="11" ry="7" fill="#e58b6b" opacity=".75"/>
+  <path d="M104 80 C138 108 186 104 218 80" fill="#5a1f14" stroke="#2a1708" stroke-width="6" stroke-linejoin="round"/>
+  <g fill="#fff8e6" stroke="#2a1708" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M132 92 l5 9 l5 -8 z"/><path d="M152 96 l5 9 l5 -9 z"/><path d="M174 95 l5 8 l5 -9 z"/><path d="M196 89 l4 7 l5 -8 z"/>
+  </g>
+  <path d="M100 76 q4 2 6 6" fill="none" stroke="#2a1708" stroke-width="5" stroke-linecap="round"/>
+</svg>
     <div><b class="goldtxt">LOL BUDDY</b><small>Champ select</small></div>
   </div>
 

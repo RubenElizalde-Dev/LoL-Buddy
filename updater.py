@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.request
 
-REPO = "RubenElizalde-Dev/lol-auto-champ-select-made-with-ai"
+REPO = "RubenElizalde-Dev/LoL-Buddy"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 HEADERS = {"User-Agent": "LoLAuto-updater", "Accept": "application/vnd.github+json"}
 FROZEN = getattr(sys, "frozen", False)

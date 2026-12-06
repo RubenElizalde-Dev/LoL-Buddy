@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.3"
+VERSION = "1.9.4"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -493,6 +493,9 @@ def window_icon_loop():
                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
     raised = None     # opciones por las que ya se trajo la ventana al frente
     on_top = False
+    was_main = True   # LoL Buddy ya estaba delante cuando hubo que avisar: se queda abierta al terminar
+    prev_fg = None    # ventana que tenias delante antes del aviso (p. ej. el cliente de League)
+    hide_at = None    # cuando minimizar la ventana tras elegir (si no era la principal)
 
     def bring_to_front(hwnd):
         """Pone la ventana encima de todo (tambien del cliente de League) y le da el foco."""
@@ -537,15 +540,31 @@ def window_icon_loop():
                 key = (ch["kind"], tuple(o["id"] for o in ch["options"]))
                 if key != raised and found:
                     raised = key
+                    if not on_top and not hide_at:
+                        # Se mira UNA vez, antes de traerla: ¿la estabas usando tu?
+                        fg = u.GetForegroundWindow()
+                        was_main = fg in found and not u.IsIconic(fg)
+                        prev_fg = None if was_main else fg
+                    hide_at = None
                     on_top = True
                     for hwnd in found:
                         bring_to_front(hwnd)
             elif not waiting:
                 raised = None
-                if on_top:   # ya elegiste: deja de estar siempre encima
+                if on_top:   # ya elegiste (o paso el tiempo): deja de estar siempre encima
                     on_top = False
                     for hwnd in found:
                         u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x13)  # HWND_NOTOPMOST, sin activar
+                    if not was_main:
+                        hide_at = time.time() + 1.5   # un momento para que veas lo elegido
+                if hide_at and time.time() >= hide_at:
+                    # No la estabas usando: se minimiza y vuelves a lo que tenias (el cliente de League)
+                    hide_at = None
+                    for hwnd in found:
+                        u.ShowWindow(hwnd, 6)                       # SW_MINIMIZE
+                    if prev_fg and u.IsWindow(prev_fg):
+                        u.SetForegroundWindow(prev_fg)
+                    was_main = True
         except Exception:
             pass
         time.sleep(0.5)

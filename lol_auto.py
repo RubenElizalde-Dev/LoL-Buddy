@@ -237,7 +237,7 @@ class AutoChampSelect:
         self.last_reason = None
         # Lo que muestra la interfaz de la seleccion actual
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
-                     "reason": None, "vs": None, "allies": [], "enemies": [], "spells": None,
+                     "reason": None, "reason_vs": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
                      "items": None, "items_note": None, "skills": None}
 
@@ -336,7 +336,9 @@ class AutoChampSelect:
         except Exception:
             vs = None
         v.update(lane=opgg_pos or "BLIND", pick=cid, hover=cid, vs=vs,
-                 reason=v.get("reason") if v.get("pick") == cid else "ya estabas en partida",
+                 reason=(v.get("reason") if v.get("pick") == cid and v.get("reason_vs") == vs
+                         else self.matchup_reason(cid, pos_for_stats, vs) if vs else "ya estabas en partida"),
+                 reason_vs=vs,
                  allies=[{"id": p.get("championId") or 0, "me": p is me,
                           "lane": LCU_TO_OPGG.get((p.get("selectedPosition") or "").upper())} for p in mine],
                  enemies=[p.get("championId") or 0 for p in theirs])
@@ -538,6 +540,7 @@ class AutoChampSelect:
                   for cid, st in table.items()
                   if st.get("play", 0) >= min_play and st.get("role_rate", 0) >= min_role}
         vs = self.enemy_laner(opgg_pos, ctx["enemies"])
+        self._choice_vs = vs   # contra quien se escribio el motivo
         if vs:
             # counters del rival: win = partidas que gano EL RIVAL contra cada campeon
             for row in self.stats.counters(vs, opgg_pos):
@@ -635,8 +638,9 @@ class AutoChampSelect:
             if self.my_hover != choice and intent in (0, self.my_hover):
                 self.lcu.patch(path, {"championId": choice})
                 self.my_hover = choice
-                self.view.update(hover=choice, reason=why)
                 log(f"Pre-seleccioné a {self.name(choice)}: {why}.")
+            if self.my_hover == choice:
+                self.view.update(hover=choice, reason=why, reason_vs=getattr(self, "_choice_vs", None))
             return
 
         if not self.retry_ok(action, "elegir campeon"):
@@ -651,7 +655,8 @@ class AutoChampSelect:
             self.lcu.patch(path, {"championId": choice})
             log(f"Seleccioné a {self.name(choice)} sin bloquearlo: {why}.")
         self.my_hover = choice
-        self.view.update(pick=choice, hover=choice, reason=why)
+        self.view.update(pick=choice, hover=choice, reason=why,
+                         reason_vs=getattr(self, "_choice_vs", None) if why != "lo elegiste tú" else None)
         self.done_actions.add(action["id"])
 
     def action_done(self, action_id):
@@ -678,6 +683,17 @@ class AutoChampSelect:
                 return True
         return False
 
+    def matchup_reason(self, cid, opgg_pos, vs):
+        """Texto corto de como le va a tu campeon contra tu rival de linea."""
+        try:
+            row = next((r for r in self.stats.counters(cid, opgg_pos) if r.get("champion_id") == vs), None)
+        except Exception:
+            row = None
+        if row and row.get("play", 0) >= 50:
+            return (f"tu rival de línea es {self.name(vs)}: {self.name(cid)} le gana "
+                    f"el {smooth(row['win'], row['play'], 100):.1%} de las veces")
+        return f"tu rival de línea es {self.name(vs)} (no hay suficientes datos de este enfrentamiento)"
+
     # ---- runas y hechizos (se actualizan si el rival de linea aparece despues)
     def set_loadout(self, cid, opgg_pos, enemies):
         opgg_pos = opgg_pos or self.stats.main_position(cid)
@@ -687,6 +703,9 @@ class AutoChampSelect:
             vs = None
         key = (cid, opgg_pos, vs)
         self.view.update(vs=vs, pick=self.view.get("pick") or cid)
+        if vs and self.view.get("reason_vs") != vs:
+            # El rival de linea cambio (o aparecio) despues de elegir: el texto se rehace contra el nuevo.
+            self.view.update(reason=self.matchup_reason(cid, opgg_pos, vs), reason_vs=vs)
         if self.loadout_for == key:
             return
         self.loadout_for = key

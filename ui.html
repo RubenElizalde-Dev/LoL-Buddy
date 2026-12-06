@@ -129,7 +129,9 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .hero .info{position:relative;padding:26px 28px}
 .hero .tag{display:inline-flex;gap:8px;margin-bottom:12px}
 .hero .name{font-size:46px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.8)}
-.hero .why{margin-top:10px;color:#cfd6e4;font-size:14px;max-width:520px}
+.hero .why{margin-top:10px;color:#cfd6e4;font-size:14px;max-width:520px;overflow-wrap:anywhere}
+.hero .name{overflow-wrap:anywhere}
+.hero.hasvs .info{padding-right:140px}   /* que el texto no quede debajo del VS */
 .hero .vs{position:absolute;right:26px;bottom:26px;display:flex;align-items:center;gap:14px}
 .hero .vs span{font-size:13px;letter-spacing:.3em;color:var(--red);font-weight:700}
 .portrait{width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);overflow:hidden;background:#0b1220;flex:none;box-shadow:0 0 18px rgba(0,0,0,.6)}
@@ -693,6 +695,7 @@ function renderLive(st){
     S.lastPick = v.pick;
   } else { bg.classList.remove("show"); bg.dataset.c=""; S.lastPick=null; }
   $("#heroVs").style.display = (cid && v.vs) ? "flex" : "none";
+  $("#hero").classList.toggle("hasvs", !!(cid && v.vs));
   if(v.vs) setImg($("#vsImg"), champIcon(v.vs));
 
   // baneo

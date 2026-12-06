@@ -253,6 +253,11 @@ def simulate(real, cfg, position, perk_names):
             break
     ok = bool(fake.accepted and fake.ban["completed"] and fake.pick["completed"]
               and fake.spells and fake.rune_page)
+    v = bot.view
+    print(f"   Texto en En vivo: {bot.name(v.get('pick'))} vs {bot.name(v['vs']) if v.get('vs') else '-'}: {v.get('reason')}")
+    if v.get("vs") and bot.name(v["vs"]) not in (v.get("reason") or ""):
+        print("   !! El texto no habla de tu rival actual.")
+        ok = False
     if fake.rune_page:
         print("   Runas:", ", ".join(perk_names.get(p, str(p)) for p in fake.rune_page["selectedPerkIds"]))
     print(f"\n   RESULTADO: {'TODO OK' if ok else 'ALGO FALLO'}\n")

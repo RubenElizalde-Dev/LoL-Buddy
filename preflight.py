@@ -1,5 +1,5 @@
 """
-Comprobaciones al arrancar: lo que LoL Auto necesita fuera del .exe.
+Comprobaciones al arrancar: lo que LoL Buddy necesita fuera del .exe.
   - Un navegador para la ventana (Edge viene con Windows; sirve Chrome).
   - League of Legends instalado.
 Si falta algo, se pregunta y se instala con winget (paquetes oficiales).
@@ -96,16 +96,16 @@ def ensure_browser():
     """Si no hay navegador para la ventana, ofrece instalar Microsoft Edge."""
     if find_browser():
         return True
-    if not ask("LoL Auto - Falta un componente",
-               "LoL Auto usa Microsoft Edge para mostrar su ventana y no lo encuentro en tu PC.\n\n"
+    if not ask("LoL Buddy - Falta un componente",
+               "LoL Buddy usa Microsoft Edge para mostrar su ventana y no lo encuentro en tu PC.\n\n"
                "¿Quieres instalarlo ahora? (paquete oficial de Microsoft, unos minutos)"):
-        info("LoL Auto", "Sin Edge intentare abrir la interfaz en tu navegador predeterminado.")
+        info("LoL Buddy", "Sin Edge intentare abrir la interfaz en tu navegador predeterminado.")
         return False
     ok, msg = winget_install("Microsoft.Edge")
     if ok and find_browser():
-        info("LoL Auto", "Microsoft Edge instalado. Abriendo LoL Auto...")
+        info("LoL Buddy", "Microsoft Edge instalado. Abriendo LoL Buddy...")
         return True
-    info("LoL Auto", f"No pude instalar Edge automaticamente ({msg}).\n\n"
+    info("LoL Buddy", f"No pude instalar Edge automaticamente ({msg}).\n\n"
                      f"Puedes descargarlo de:\n{EDGE_DOWNLOAD_PAGE}", error=True)
     try:
         webbrowser.open(EDGE_DOWNLOAD_PAGE)
@@ -147,7 +147,7 @@ class LeagueSetup:
             self.installing = False
             self.installed = league_installed() or ok
             self.message = ("Listo. Se abrira el cliente de Riot para terminar la descarga del juego; "
-                            "inicia sesion y LoL Auto se conectara solo.") if ok else \
+                            "inicia sesion y LoL Buddy se conectara solo.") if ok else \
                            f"No se pudo instalar ({msg}). Prueba desde {LEAGUE_DOWNLOAD_PAGE}"
 
         threading.Thread(target=run, daemon=True).start()

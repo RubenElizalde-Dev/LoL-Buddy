@@ -1,5 +1,5 @@
 """
-LoL Auto Champ Select
+LoL Buddy (champ select)
 ---------------------
 Habla con el cliente de League (LCU API local) y con las estadisticas de op.gg para:
   - aceptar la partida automaticamente
@@ -841,7 +841,7 @@ class AutoChampSelect:
             log("No encontré objetos para este campeón.")
             return
 
-        title = f"LoL Auto - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
+        title = f"LoL Buddy - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
         new = {"title": title, "uid": f"lolauto-{cid}", "associatedChampions": [cid], "associatedMaps": [11],
                "map": "any", "mode": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
                "preferredItemSlots": [],

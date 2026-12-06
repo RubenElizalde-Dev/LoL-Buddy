@@ -1,5 +1,5 @@
 """
-LoL Auto - interfaz
+LoL Buddy - interfaz
 Abre una ventana (Edge en modo app) con la interfaz y corre el bot en segundo plano.
 Uso: python app.py   (o doble clic en Iniciar.bat)
 """
@@ -364,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    """Puerto exclusivo: si ya hay un LoL Auto abierto, no se puede abrir otro bot."""
+    """Puerto exclusivo: si ya hay un LoL Buddy abierto, no se puede abrir otro bot."""
     allow_reuse_address = False
     daemon_threads = True
 
@@ -454,7 +454,7 @@ def main():
     if updater.FROZEN:
         threading.Thread(target=updater.cleanup_old, daemon=True).start()
     APP = App()
-    L.log(f"LoL Auto v{VERSION} iniciado." + (f" (actualizado desde v{UPDATED_FROM})" if UPDATED_FROM else ""))
+    L.log(f"LoL Buddy v{VERSION} iniciado." + (f" (actualizado desde v{UPDATED_FROM})" if UPDATED_FROM else ""))
     if updater.FROZEN:
         threading.Thread(target=update_check_loop, daemon=True).start()
     threading.Thread(target=APP.loop, daemon=True).start()

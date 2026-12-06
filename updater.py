@@ -43,7 +43,8 @@ def newer_than(current):
 
 
 def old_path():
-    return os.path.join(os.path.dirname(sys.executable), "LoL Auto.old.exe")
+    # junto al .exe, con su mismo nombre (sirve aunque se llame "LoL Auto.exe" o "LoL Buddy.exe")
+    return os.path.splitext(sys.executable)[0] + ".old.exe"
 
 
 def install(url):

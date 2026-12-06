@@ -1,4 +1,4 @@
-# LoL Auto Champ Select (Made with AI)
+# LoL Buddy (Made with AI)
 
 > 🤖 Este proyecto fue hecho con inteligencia artificial (Claude, de Anthropic): el código, la interfaz y el icono.
 
@@ -14,7 +14,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
   - En partidas sin líneas (blind) elige tu main o el mejor campeón del momento.
   - **First pick o rival desconocido**: primero tus campeones de la pestaña **First pick** (hasta 5 por línea que para ti son seguros). Si la línea está vacía, tu main o, si no tienes (o si así lo eliges en Ajustes), un **pick seguro** automático: buen win rate y sin counters fuertes.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
-- **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Auto con la partida ya empezada, lee los equipos de la partida y lo pone igual.
+- **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Buddy con la partida ya empezada, lee los equipos de la partida y lo pone igual.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Orden de habilidades**: en *En vivo* te dice qué habilidad subir en cada nivel (1-18) y cuál maximizar primero.
 - **Guía "Cómo disfrutar mejor la app"**: se abre la primera vez y te ayuda a poner tus mains, tus first picks y tus ajustes paso a paso. Puedes volver a abrirla desde el menú.
@@ -26,12 +26,12 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 
 **Solo necesitas el `.exe`** (no hace falta instalar Python ni nada más).
 
-1. Descarga `LoL.Auto.exe` desde la sección **Releases** de este repositorio.
+1. Descarga `LoL.Buddy.exe` desde la sección **Releases** de este repositorio.
 2. Ponlo en una carpeta (ahí se crearán `config.json` con tus mains y `registro.txt`).
 3. Haz doble clic. Al arrancar comprueba lo que necesita:
    - **Microsoft Edge** (para la ventana; viene con Windows). Si falta, te pregunta y lo instala.
    - **League of Legends**. Si no está instalado, te pregunta tu servidor (LAN, LAS, NA, EUW...) y lo instala con el instalador oficial de Riot.
-4. Abre el cliente de League e inicia sesión: LoL Auto se conecta solo.
+4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
 
 La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
 
@@ -60,7 +60,7 @@ python app.py              # interfaz
 python lol_auto.py         # versión solo consola
 python lol_auto.py --test  # comprueba conexión y datos
 python simular.py mid      # simulación en consola
-compilar.bat               # genera LoL Auto.exe (necesita: pip install pyinstaller)
+compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinstaller)
 ```
 
 ## Archivos
@@ -78,4 +78,4 @@ compilar.bat               # genera LoL Auto.exe (necesita: pip install pyinstal
 
 ## Aviso
 
-Usa la API local del cliente de League (como Blitz o Porofessor) y no toca nada dentro de la partida. Aun así, Riot no aprueba oficialmente la selección automática de campeones: úsalo bajo tu responsabilidad. No está afiliado a Riot Games ni a op.gg.
+Usa la API local del cliente de League (como Blitz o Porofessor) y no toca nada dentro de la partida. Aun así, Riot no aprueba oficialmente la selección automática de campeones: úsalo bajo tu responsabilidad. LoL Buddy no está afiliado ni respaldado por Riot Games ni por op.gg.

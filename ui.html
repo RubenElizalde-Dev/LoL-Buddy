@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>LoL Auto</title>
+<title>LoL Buddy</title>
 <link rel="icon" href="/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -49,7 +49,7 @@ aside{
 aside::after{content:"";position:absolute;right:-1px;top:12%;height:30%;width:1px;background:linear-gradient(transparent,var(--gold),transparent)}
 .brand{display:flex;align-items:center;gap:12px;padding:0 6px}
 .brand svg{width:40px;height:40px;filter:drop-shadow(0 0 10px rgba(200,170,110,.35))}
-.brand b{font-size:19px;letter-spacing:.2em;display:block}
+.brand b{font-size:18px;letter-spacing:.14em;display:block;white-space:nowrap}
 .brand small{color:var(--muted);font-size:11px;letter-spacing:.18em;text-transform:uppercase}
 nav{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 nav button{
@@ -518,7 +518,7 @@ main{container:main / inline-size;min-width:0}
       <path d="M24 10 37 17.5v13L24 38l-13-7.5v-13z" stroke="#0ac8b9" stroke-width="1.4" opacity=".8"/>
       <path d="M18 17v14h12" stroke="url(#g)" stroke-width="3" stroke-linecap="square"/>
     </svg>
-    <div><b class="goldtxt">LOL AUTO</b><small>Champ select</small></div>
+    <div><b class="goldtxt">LOL BUDDY</b><small>Champ select</small></div>
   </div>
 
   <nav id="nav">
@@ -1139,7 +1139,7 @@ function renderUpdate(u){
   const txt = u.busy ? "Actualizando..." : `Actualizar a v${u.version}`;
   if(b.textContent !== txt) b.textContent = txt;
   b.disabled = u.busy || u.blocked;
-  b.title = u.blocked ? "Disponible al terminar la partida o la seleccion de campeon" : `Descarga e instala la v${u.version} y reinicia LoL Auto`;
+  b.title = u.blocked ? "Disponible al terminar la partida o la seleccion de campeon" : `Descarga e instala la v${u.version} y reinicia LoL Buddy`;
 }
 $("#updBtn").onclick = async () => {
   const r = await api("/api/update", {});
@@ -1176,7 +1176,7 @@ function renderWizard(){
   let h = "";
   if(st===0){
     h = `<h2 class="goldtxt">Cómo disfrutar mejor la app</h2>
-      <p class="lead">LoL Auto juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.</p>
+      <p class="lead">LoL Buddy juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.</p>
       <div class="wlist">
         <div>${CHECK}<span><b>Acepta la partida</b> en cuanto aparece.</span></div>
         <div>${CHECK}<span><b>Banea</b> al mas baneado de tu linea.</span></div>

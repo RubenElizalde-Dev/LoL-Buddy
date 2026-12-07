@@ -462,7 +462,7 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .timers span b{color:var(--gold-hi);margin-left:4px}
 .timers span.ally{border-color:rgba(61,220,151,.45)} .timers span.enemy{border-color:rgba(232,64,87,.45)}
 .week{margin-bottom:18px}
-.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.wkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
 .wbox{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:rgba(255,255,255,.02);font-size:13px;color:var(--muted);line-height:1.5}
 .wbox small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
 .wbox b{color:var(--gold-hi);font-size:15px}
@@ -588,6 +588,17 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .wempty{font-size:12px;color:var(--muted);margin-left:4px}
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px}
 .wsec{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin:18px 0 4px}
+.wcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px}
+.wcol{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:rgba(255,255,255,.02)}
+.wcol h4{margin:0 0 10px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.wcol .wlist{grid-template-columns:1fr;gap:9px}
+.wmap{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wmap div{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:rgba(255,255,255,.02);font-size:13px;line-height:1.5;color:var(--muted)}
+.wmap svg{width:22px;height:22px;flex:none;color:var(--gold);margin-top:2px}
+.wmap b{display:block;color:var(--gold-hi);font-size:13.5px;letter-spacing:.04em;margin-bottom:2px}
+.wnew{display:inline-block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#05080f;background:var(--gold);border-radius:99px;padding:2px 8px;margin-left:8px;vertical-align:middle}
+.wphone .phonecard,.wphone{max-width:760px}
+@media (max-width:820px){.wcols,.wmap{grid-template-columns:1fr}}
 .wend{text-align:center;padding:40px 0 24px}
 .wend .big{font-size:64px;letter-spacing:.14em;font-weight:700;margin:8px 0 10px;animation:endglow 2.2s ease-in-out infinite}
 @keyframes endglow{50%{filter:drop-shadow(0 0 18px rgba(200,170,110,.55))}}
@@ -1622,7 +1633,7 @@ function weekBox(w){
     <div style="font-size:12px;margin-top:4px">${(w.hours||[]).map(x=>`${x.name}: ${pct(x.wins,x.games)}`).join(" · ")}</div></div>`);
   if((w.rivals||[]).length) boxes.push(`<div class="wbox bad"><small>${Lx("Rivales más difíciles","Hardest opponents")}</small>${w.rivals.map(r=>`<div class="wch"><img src="${champIcon(r.id)}" alt=""><span><b style="font-size:13.5px">${champName(r.id)}</b> · ${Lx(`le ganaste ${r.wins} de ${r.games}`, `you beat them ${r.wins} of ${r.games}`)}</span></div>`).join("")}</div>`);
   return `<div class="card pad week"><h3>${Lx("Repaso de la semana","Weekly review")} · ${w.wins}${Lx("V","W")} ${w.games-w.wins}${Lx("D","L")} (${pct(w.wins,w.games)})</h3>
-    <div class="wgrid">${boxes.join("") || `<div class="inote">${Lx("Aún hay pocos datos de esta semana.","Not enough data this week yet.")}</div>`}</div></div>`;
+    <div class="wkgrid">${boxes.join("") || `<div class="inote">${Lx("Aún hay pocos datos de esta semana.","Not enough data this week yet.")}</div>`}</div></div>`;
 }
 
 /* ---------- sugerencias para ampliar tu lista ---------- */
@@ -1892,6 +1903,10 @@ async function loadPhone(){ try{ S.phone = await api("/api/movil"); }catch(e){} 
 function renderPhone(){
   const box = $("#phoneBox"); if(!box || !S.cfg) return;
   $("#phoneTitle").textContent = Lx("Celular", "Phone");
+  setHTML(box, phoneHTML(true));
+  const w = $("#wPhone"); if(w && WIZ.open) setHTML(w, phoneHTML(false));
+}
+function phoneHTML(full){
   const on = !!S.cfg.movil, p = S.phone || (S.lastState && S.lastState.movil) || {};
   let h = `<div class="opt"><div><b>${Lx("Controlar desde el celular","Control from your phone")}</b>
     <small>${Lx("Te aviso en el celular cuando encuentro partida y eliges tus baneos y campeones desde ahí, estés donde estés. Gratis y sin crear cuentas.",
@@ -1915,10 +1930,10 @@ function renderPhone(){
         <div class="phbtns">${phones ? `<button class="btn ghost" id="phoneTest">${Lx("Probar aviso","Test notification")}</button>` : ""}
           ${phones ? `<button class="btn ghost" id="phoneUnlink">${Lx("Desvincular todos","Unlink all")}</button>` : ""}</div></div></div>`;
     }
-    if(S.rng) h += S.rng({...RANGES3[0], n:Lx("Tiempo para elegir desde el celular","Time to choose from your phone"),
+    if(full && S.rng) h += S.rng({...RANGES3[0], n:Lx("Tiempo para elegir desde el celular","Time to choose from your phone"),
       s:Lx("Con un celular vinculado espero más para que alcances a elegir (el cliente da unos 30 s por turno; si no eliges, tomo la mejor)","With a phone linked I wait longer so you can choose (the client gives about 30 s per turn; if you don't choose, I take the best)")});
   }
-  setHTML(box, h);
+  return h;
 }
 document.addEventListener("click", async e => {
   const t = e.target.closest("#phoneSw,#phoneTest,#phoneUnlink"); if(!t) return;
@@ -1950,13 +1965,18 @@ $("#updBtn").onclick = async () => {
 
 
 /* ---------- guia: como disfrutar mejor la app ---------- */
-const WIZ = {step:0, open:false};
-const WSTEPS = 5;
+const WIZ = {step:0, open:false, list:[]};
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 5 5 9-10"/></svg>';
-function openGuide(){ WIZ.step = 0; WIZ.open = true; $("#wiz").classList.add("on"); renderWizard(); }
+const GUIDE_VERSION = 2;   // sube cuando la guia tiene pasos nuevos: a quien ya la vio se le ensenan solo las novedades
+const WFULL = ["hola","mains","first","auto","ayuda","celular","mapa","fin"];
+const WNEWS = ["nuevo","ayuda","celular","mapa","fin"];
+function openGuide(news){ WIZ.list = news ? WNEWS : WFULL; WIZ.step = 0; WIZ.open = true; $("#wiz").classList.add("on"); renderWizard(); }
 async function closeGuide(){
   WIZ.open = false; $("#wiz").classList.remove("on");
-  if(!S.cfg.tutorial_visto) await saveCfg({tutorial_visto:true});
+  const ch = {};
+  if(!S.cfg.tutorial_visto) ch.tutorial_visto = true;
+  if((S.cfg.guia_version || 1) < GUIDE_VERSION) ch.guia_version = GUIDE_VERSION;
+  if(Object.keys(ch).length) await saveCfg(ch);
 }
 function wizLanes(kind){
   const key = kind==="main" ? "mains" : "first_pick", data = S.cfg[key] || {}, by = champByName();
@@ -1969,62 +1989,115 @@ function wizLanes(kind){
     return `<div class="wlane"><div class="ln">${LANE_SVG[l.k]}${l.n}</div><div class="wchips">${chips}${add}${empty}</div></div>`;
   }).join("");
 }
-function renderWizard(){
-  if(!WIZ.open || !S.cfg) return;
-  const st = WIZ.step, last = st === WSTEPS-1;
-  $("#wdots").innerHTML = Array.from({length:WSTEPS},(_,i)=>`<i class="${i<=st?'on':''}"></i>`).join("");
-  $("#wstep").textContent = last ? "Todo listo" : `Paso ${st+1} de ${WSTEPS-1}`;
-  let h = "";
-  if(st===0){
-    h = `<h2 class="goldtxt">Cómo disfrutar mejor la app</h2>
-      <p class="lead">LoL Buddy juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.</p>
-      <div class="wlist">
-        <div>${CHECK}<span><b>Acepta la partida</b> en cuanto aparece.</span></div>
-        <div>${CHECK}<span><b>Banea</b> al mas baneado de tu linea.</span></div>
-        <div>${CHECK}<span><b>Elige tu campeón</b>: tus mains si son buenos, o el mejor contra tu rival.</span></div>
-        <div>${CHECK}<span><b>Runas y hechizos</b> pensados para tu rival de linea.</span></div>
-        <div>${CHECK}<span><b>Set de objetos</b> en la tienda contra el equipo enemigo.</span></div>
-        <div>${CHECK}<span><b>Simulacion</b> para probar todo sin entrar en cola.</span></div>
-      </div>`;
-  } else if(st===1){
-    h = `<h2 class="goldtxt">Tus mains</h2>
-      <p class="lead">Los campeones que mas te gusta jugar, hasta 5 por linea y en orden de preferencia. Si uno es bueno para la partida, lo elijo. Si ninguno lo es, elijo el mejor campeon para esa partida.</p>
-      ${wizLanes("main")}`;
-  } else if(st===2){
-    h = `<h2 class="goldtxt">First pick</h2>
-      <p class="lead">Campeones que para ti son seguros cuando todavia no sabes contra quien vas (eres first pick o tu rival aun no elige). Hasta 5 por linea.</p>
-      ${wizLanes("first")}
-      <div class="opt"><div><b>Si una linea no tiene first picks</b><small>Que elijo cuando aun no se sabe tu rival</small></div>
-        <select id="wFirst"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>`;
-  } else if(st===3){
+const wtog = (k, n, sub) => `<div class="opt"><div><b>${n}</b><small>${sub}</small></div><button class="sw ${S.cfg[k]!==false?'on':''}" data-wt="${k}"></button></div>`;
+const navIcon = p => (document.querySelector(`nav button[data-p="${p}"] svg`)||{}).outerHTML || "";
+function wizStep(key){
+  const li = items => `<div class="wlist">${items.map(([b,t])=>`<div>${CHECK}<span><b>${b}</b> ${t}</span></div>`).join("")}</div>`;
+  if(key==="hola") return `<h2 class="goldtxt">${Lx("Cómo disfrutar mejor la app","How to get the most out of the app")}</h2>
+    <p class="lead">${Lx("LoL Buddy se encarga de la selección de campeón por ti y te ayuda a mejorar: tú solo buscas partida y juegas. En unos pasos lo dejas a tu gusto; todo se guarda al momento y lo puedes cambiar cuando quieras.",
+      "LoL Buddy handles champ select for you and helps you improve: you just queue up and play. In a few steps you set it up your way; everything saves instantly and you can change it anytime.")}</p>
+    <div class="wcols">
+      <div class="wcol"><h4>${Lx("En la selección","In champ select")}</h4>${li([
+        [Lx("Acepta","Accepts"), Lx("la partida en cuanto aparece.","the match as soon as it pops.")],
+        [Lx("Banea","Bans"), Lx("al más baneado de tu línea o al rival contra el que más pierdes.","the most banned in your lane, or the opponent you lose to most.")],
+        [Lx("Elige","Picks"), Lx("tu main si es bueno, o el mejor contra tu rival. Antes te da 3 opciones.","your main if it's good, or the best against your opponent. It gives you 3 options first.")],
+        [Lx("Runas, hechizos y objetos","Runes, spells and items"), Lx("pensados para esa partida.","made for that game.")]])}</div>
+      <div class="wcol"><h4>${Lx("En la partida","In game")}</h4>${li([
+        [Lx("Plan de partida","Game plan"), Lx("en la pantalla de carga: cómo ganas y a quién vigilar.","on the loading screen: how you win and who to watch.")],
+        [Lx("Avisos","Alerts"), Lx("de objetos clave del enemigo y tu próximo objeto.","about key enemy items and your next item.")],
+        [Lx("Temporizadores","Timers"), Lx("del dragón y el barón, 1 minuto antes.","for dragon and baron, 1 minute ahead.")],
+        [Lx("Solo información:","Information only:"), Lx("LoL Buddy nunca juega por ti.","LoL Buddy never plays for you.")]])}</div>
+      <div class="wcol"><h4>${Lx("Después","After")}</h4>${li([
+        [Lx("Resumen","Summary"), Lx("de cada partida con un consejo.","of each game with a tip.")],
+        [Lx("Estadísticas","Stats"), Lx("con tu LP, tu repaso de la semana y tu meta.","with your LP, weekly review and goal.")],
+        [Lx("Desde el celular","From your phone"), Lx("te avisa y eliges sin estar en la PC.","notifies you and you choose away from the PC.")],
+        [Lx("Simulación","Simulation"), Lx("para probarlo todo sin entrar en cola.","to try everything without queuing.")]])}</div>
+    </div>`;
+  if(key==="nuevo") return `<h2 class="goldtxt">${Lx("Novedades","What's new")}</h2>
+    <p class="lead">${Lx("LoL Buddy aprendió cosas nuevas desde la última vez que viste esta guía. Te las enseño en unos pasos y las activas o apagas a tu gusto.",
+      "LoL Buddy learned new things since you last saw this guide. Here they are in a few steps; turn each one on or off as you like.")}</p>
+    ${li([[Lx("Controla LoL Buddy desde el celular:","Control LoL Buddy from your phone:"), Lx("avisos aunque esté bloqueado y eliges baneo y campeón con un toque.","notifications even when locked, and pick your ban and champion with a tap.")],
+      [Lx("Dúo:","Duo:"), Lx("elijo pensando en el campeón de tu amigo.","I pick with your friend's champion in mind.")],
+      [Lx("Rivales difíciles:","Hard opponents:"), Lx("baneo y elijo contra quien más pierdes tú.","I ban and pick against who you lose to most.")],
+      [Lx("Plan de partida y temporizadores de jungla","Game plan and jungle timers"), Lx("en la partida.","in game.")],
+      [Lx("Repaso de la semana y objetivo de LP","Weekly review and LP goal"), Lx("en Estadísticas.","in Stats.")],
+      [Lx("Perfiles","Profiles"), Lx("para cambiar de mains y ajustes con un clic.","to switch mains and settings with one click.")]])}`;
+  if(key==="mains") return `<h2 class="goldtxt">Tus mains</h2>
+    <p class="lead">Los campeones que mas te gusta jugar, hasta 5 por linea y en orden de preferencia. Si uno es bueno para la partida, lo elijo. Si ninguno lo es, elijo el mejor campeon para esa partida.</p>
+    ${wizLanes("main")}`;
+  if(key==="first") return `<h2 class="goldtxt">First pick</h2>
+    <p class="lead">Campeones que para ti son seguros cuando todavia no sabes contra quien vas (eres first pick o tu rival aun no elige). Hasta 5 por linea.</p>
+    ${wizLanes("first")}
+    <div class="opt"><div><b>Si una linea no tiene first picks</b><small>Que elijo cuando aun no se sabe tu rival</small></div>
+      <select id="wFirst"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>`;
+  if(key==="auto"){
     const wr = S.cfg.main_winrate_minimo ?? .49, p = (wr-.44)/(.56-.44)*100, fk = S.cfg.flash_tecla || {};
-    h = `<h2 class="goldtxt">Tus ajustes</h2>
+    return `<h2 class="goldtxt">Tus ajustes</h2>
       <p class="lead">Elige que hago por ti y como. Lo mas importante: que tan exigente soy con tus mains.</p>
       <div class="wsec">Que hago por ti</div>
-      <div class="wgrid">${TOGGLES.map(t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-wt="${t.k}"></button></div>`).join("")}</div>
+      <div class="wgrid">${TOGGLES.map(t=>wtog(t.k, t.n, t.s)).join("")}</div>
       <div class="wsec">Tus mains</div>
       <div class="opt"><div class="rng"><div class="top"><div><b>Win rate minimo de tus mains</b><small style="display:block">Recomendado 49%-51%. Mas alto = juego menos tus mains.</small></div><output id="wWrO">${(wr*100).toFixed(1)}%</output></div>
         <input type="range" id="wWr" min=".44" max=".56" step=".005" value="${wr}" style="--p:${p}%"></div></div>
       <div class="wsec">Flash por linea</div>
       <div class="wgrid">${LANES.map(l=>{ const k=(fk[l.k]||"D").toUpperCase();
         return `<div class="opt"><div><b>${l.n}</b><small>Flash en ${k}</small></div><div class="fseg">${["D","F"].map(x=>`<button class="${x===k?'on':''}" data-wfl="${l.k}" data-k="${x}">${x}</button>`).join("")}</div></div>`; }).join("")}</div>`;
-  } else {
-    h = `<div class="wend"><small style="font-size:11px;letter-spacing:.2em;color:var(--gold);text-transform:uppercase">Todo configurado</small>
-      <div class="big goldtxt">¡DISFRÚTALA!</div>
-      <p>Abre el cliente de League y busca partida: yo acepto, baneo, elijo, pongo runas, hechizos y objetos. Tu solo juega.<br>
-      Puedes volver a esta guía cuando quieras desde el menú.</p></div>`;
   }
-  setHTML($("#wbody"), h);
-  if(st===2) $("#wFirst").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
+  if(key==="ayuda"){
+    const T2 = Object.fromEntries(TOGGLES2.map(t=>[t.k, t]));
+    const g = keys => `<div class="wgrid">${keys.filter(k=>T2[k]).map(k=>wtog(k, T2[k].n, T2[k].s)).join("")}</div>`;
+    return `<h2 class="goldtxt">${Lx("Te ayudo a ganar más","I help you win more")}</h2>
+      <p class="lead">${Lx("Además de elegir por ti, aprendo de tus partidas y te doy información útil. Todo viene encendido; apaga lo que no quieras.",
+        "Besides picking for you, I learn from your games and give you useful information. Everything starts on; turn off what you don't want.")}</p>
+      <div class="wsec">${Lx("Al elegir","When picking")}</div>${g(["historial_propio","rivales_dificiles","duo","composicion_equipo","sinergia","aviso_matchup"])}
+      <div class="wsec">${Lx("En la partida","In game")}</div>${g(["plan_partida","ayuda_partida","temporizadores"])}
+      <div class="wsec">${Lx("Después","After")}</div>${g(["resumen_partida","aviso_descanso","notificaciones"])}`;
+  }
+  if(key==="celular") return `<h2 class="goldtxt">${Lx("Desde el celular","From your phone")}<span class="wnew">${Lx("Nuevo","New")}</span></h2>
+    <p class="lead">${Lx("¿Buscas partida y te levantas? Activa esto y te llega un aviso al celular cuando aparece la partida, cuando te toca banear o elegir (eliges con un toque) y cuando empieza. Funciona con el celular bloqueado y fuera de tu Wi-Fi. Gratis y sin crear cuentas. Puedes hacerlo ahora o después en Ajustes.",
+      "Queue up and walk away? Turn this on and your phone gets a notification when the match pops, when it's your turn to ban or pick (you choose with a tap) and when the game starts. Works with the phone locked and away from your Wi-Fi. Free, no accounts. Do it now or later in Settings.")}</p>
+    <div class="wphone" id="wPhone">${phoneHTML(false)}</div>`;
+  if(key==="mapa"){
+    const it = (p, n, t, isNew) => `<div>${navIcon(p)}<span><b>${n}${isNew?`<span class="wnew">${Lx("Nuevo","New")}</span>`:""}</b>${t}</span></div>`;
+    return `<h2 class="goldtxt">${Lx("Dónde está cada cosa","Where everything is")}</h2>
+      <p class="lead">${Lx("El menú de la izquierda tiene todo. Esto es lo que encuentras en cada pestaña:","The menu on the left has everything. This is what each tab has:")}</p>
+      <div class="wmap">
+        ${it("live", Lx("En vivo","Live"), Lx("La selección en directo: las 3 opciones para elegir, tu campeón, runas, objetos y el aviso de matchup difícil. En partida, el plan de partida, la ayuda y los temporizadores. Al terminar, tu resumen.",
+          "Champ select live: the 3 options to choose from, your champion, runes, items and the hard-matchup warning. In game, the game plan, help and timers. Afterwards, your summary."))}
+        ${it("stats", Lx("Estadísticas","Stats"), Lx("Tu rango y LP, el repaso de la semana, tus campeones y líneas. Aquí marcas tu objetivo de LP.",
+          "Your rank and LP, the weekly review, your champions and lanes. Set your LP goal here."), true)}
+        ${it("mains", "Mains", Lx("Tus mains por línea y campeones evitados. Abajo, sugerencias de campeones parecidos a los tuyos.",
+          "Your mains per lane and avoided matchups. Below, suggestions similar to your champions."))}
+        ${it("first", "First pick", Lx("Tus campeones seguros cuando aún no sabes contra quién vas.","Your safe champions when you don't know your opponent yet."))}
+        ${it("settings", Lx("Ajustes","Settings"), Lx("Todo lo de esta guía, tus <b style=\"display:inline\">perfiles</b> (por ejemplo «SoloQ en serio» y «ARAM») y el celular.",
+          "Everything in this guide, your <b style=\"display:inline\">profiles</b> (e.g. “Serious SoloQ” and “ARAM”) and your phone."), true)}
+        ${it("log", Lx("Registro","Log"), Lx("Todo lo que hago y por qué, paso a paso.","Everything I do and why, step by step."))}
+      </div>
+      <p class="lead" style="margin-top:14px">${Lx("Consejo: el botón grande de abajo a la izquierda pausa o activa LoL Buddy, y con <b>Probar simulación</b> (en En vivo, junto a Equipos) pruebas todo sin entrar en cola.",
+        "Tip: the big button at the bottom left pauses or resumes LoL Buddy, and with <b>Try a simulation</b> (in Live, next to Teams) you can try everything without queuing.")}</p>`;
+  }
+  return `<div class="wend"><small style="font-size:11px;letter-spacing:.2em;color:var(--gold);text-transform:uppercase">Todo configurado</small>
+    <div class="big goldtxt">¡DISFRÚTALA!</div>
+    <p>${Lx("Abre el cliente de League y busca partida: yo acepto, baneo, elijo, pongo runas, hechizos y objetos, y te ayudo durante la partida. Tú solo juega.",
+      "Open the League client and queue up: I accept, ban, pick, set runes, spells and items, and help you during the game. You just play.")}<br>
+    Puedes volver a esta guía cuando quieras desde el menú.</p></div>`;
+}
+function renderWizard(){
+  if(!WIZ.open || !S.cfg) return;
+  const n = WIZ.list.length, st = WIZ.step, key = WIZ.list[st], last = st === n-1;
+  $("#wdots").innerHTML = Array.from({length:n},(_,i)=>`<i class="${i<=st?'on':''}"></i>`).join("");
+  $("#wstep").textContent = last ? "Todo listo" : `Paso ${st+1} de ${n-1}`;
+  setHTML($("#wbody"), wizStep(key));
+  if(key==="first") $("#wFirst").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
   $("#wBack").style.visibility = st===0 ? "hidden" : "visible";
   $("#wSkip").style.display = last ? "none" : "";
   $("#wNext").textContent = st===0 ? "Empezar" : last ? "A jugar" : "Siguiente";
 }
 async function wizSave(changes){ await saveCfg(changes); renderSettings(); renderWizard(); }
-$("#wNext").onclick = () => { if(WIZ.step >= WSTEPS-1) return closeGuide(); WIZ.step++; renderWizard(); $("#wbody").scrollTop = 0; };
+$("#wNext").onclick = () => { if(WIZ.step >= WIZ.list.length-1) return closeGuide(); WIZ.step++; renderWizard(); $("#wbody").scrollTop = 0; };
 $("#wBack").onclick = () => { if(WIZ.step>0){ WIZ.step--; renderWizard(); } };
 $("#wSkip").onclick = () => closeGuide();
-$("#guideBtn").onclick = () => openGuide();
+$("#guideBtn").onclick = () => openGuide(false);
 $("#wbody").onclick = async e => {
   const add = e.target.closest("[data-wadd]"), del = e.target.closest("[data-wdel]");
   const t = e.target.closest("[data-wt]"), fl = e.target.closest("[data-wfl]");
@@ -2077,7 +2150,8 @@ async function tick(){
   setTimeout(tick, 1000);
 }
 (async()=>{ S.cfg = await api("/api/config"); if(S.cfg.idioma === "en") I18N.start(); renderSettings(); renderMains(); tick();
-  if(!S.cfg.tutorial_visto) setTimeout(openGuide, 700);   // primera vez: la guia se abre sola
+  if(!S.cfg.tutorial_visto) setTimeout(() => openGuide(false), 700);   // primera vez: la guia se abre sola
+  else if((S.cfg.guia_version || 1) < GUIDE_VERSION) setTimeout(() => openGuide(true), 700);   // ya la viste: solo las novedades
 })();
 </script>
 </body>

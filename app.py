@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.13.0"
+VERSION = "1.13.1"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -56,7 +56,7 @@ DEFAULT_CONFIG = {
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
     "movil": False, "movil_segundos": 25,
     "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True,
-    "meta_lp": None, "perfiles": {}, "perfil": "",
+    "meta_lp": None, "perfiles": {}, "perfil": "", "guia_version": 1,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -70,11 +70,11 @@ EDITABLE = {
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
     "movil": bool, "movil_segundos": float,
-    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool,
+    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "guia_version": int,
 }
 # Lo que guarda un perfil (mains, first picks, evitar, flash y los ajustes de la pestana Ajustes)
 PROFILE_KEYS = ["mains", "first_pick", "evitar", "flash_tecla"] + [
-    k for k in EDITABLE if k not in ("tutorial_visto", "idioma", "movil", "movil_segundos")]
+    k for k in EDITABLE if k not in ("tutorial_visto", "guia_version", "idioma", "movil", "movil_segundos")]
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
 
@@ -346,7 +346,7 @@ class App:
     def reset_settings(self):
         """Vuelve la pestana Ajustes a como venia al descargar la app.
         No toca tus mains, first picks ni campeones a evitar."""
-        keys = [k for k in EDITABLE if k not in ("tutorial_visto", "idioma")] + ["flash_tecla", "min_partidas", "min_role_rate"]
+        keys = [k for k in EDITABLE if k not in ("tutorial_visto", "guia_version", "idioma")] + ["flash_tecla", "min_partidas", "min_role_rate"]
         self.save_config({k: json.loads(json.dumps(DEFAULT_CONFIG[k])) for k in keys if k in EDITABLE or k == "flash_tecla"})
         with self.lock:
             for k in ("min_partidas", "min_role_rate"):

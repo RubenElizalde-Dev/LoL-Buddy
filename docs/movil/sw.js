@@ -17,8 +17,8 @@ self.addEventListener("push", e => {
     const wins = await self.clients.matchAll({type: "window", includeUncontrolled: true});
     wins.forEach(w => w.postMessage({type: "push", data: d}));
     await self.registration.showNotification(d.title || "LoL Buddy", {
-      body: d.body || "", tag: d.tag || "lb", renotify: true, icon: "icon-256.png",
-      vibrate: [220, 90, 220], requireInteraction: d.tag === "lb-choice", data: d, timestamp: d.at || Date.now()
+      body: d.body || "", tag: d.tag || "lb", renotify: !d.silent, silent: !!d.silent, icon: "icon-256.png",
+      vibrate: d.silent ? [] : [220, 90, 220], requireInteraction: d.tag === "lb-choice", data: d, timestamp: d.at || Date.now()
     });
   })());
 });

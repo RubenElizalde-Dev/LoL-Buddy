@@ -200,6 +200,7 @@ class Remote:
                     self.status, self.error = "ready", None
                     wait = 5
                     L.log(T("Celular: conexión lista.", "Phone: connection ready."))
+                    self.ready_push()
             self.proc.wait()
             self.url = None
             if not self.on:
@@ -337,11 +338,20 @@ class Remote:
             self.save()
 
     # ------------------------------------------------------------ avisos (push)
-    def push(self, title, body, tag, ttl=60):
+    def ready_push(self):
+        """La direccion de tu PC cambia en cada arranque: un aviso sin sonido se la lleva al celular."""
+        if time.time() - getattr(self, "_ready_at", 0) < 60:
+            return
+        self._ready_at = time.time()
+        self.push("LoL Buddy", T("Está listo en tu PC.", "It's ready on your PC."), "lb-ready", ttl=600, silent=True)
+
+    def push(self, title, body, tag, ttl=60, silent=False):
         phones = self.phones()
         if not (self.on and phones and self.url):
             return
         data = {"title": title, "body": body, "tag": tag, "url": self.url, "at": int(time.time() * 1000)}
+        if silent:
+            data["silent"] = True
 
         def go(p):
             # Sin "Topic": Google limita mucho los avisos que se reemplazan entre si (unos 20 seguidos y luego

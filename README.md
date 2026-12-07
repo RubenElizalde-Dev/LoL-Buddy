@@ -20,7 +20,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Resumen al terminar cada partida**: tu KDA, súbditos, daño y visión por minuto comparados con tus medias (con ese campeón o en esa línea) y con la media mundial de op.gg, más un consejo sobre tu peor número.
 - **Estadísticas**: pestaña con tu rango y LP de Solo/Dúo y Flexible, cuánto LP ganas y pierdes de media, cuántas partidas te faltan para subir de división a tu ritmo, tus últimas partidas, tu win rate por campeón y por línea, tu racha y la tendencia. El LP se guarda en `progreso.json` (junto a `config.json`).
 - **Ayuda en partida** (API oficial de Riot *Live Client Data*, solo información): te avisa cuando un enemigo compra un objeto clave (Zhonya, Ángel de la Guarda, Fajín de Mercurio, Velo...) o va muy fuerte, y te recomienda tu próximo objeto según cómo va la partida (anticuración, resistencias, penetración o el siguiente de tu set). LoL Buddy no juega por ti.
-- **Notificación de Windows** (o de Mac) cuando se encuentra partida.
+- **Notificación de Windows** cuando se encuentra partida.
 - **Controlar desde el celular**: actívalo en Ajustes y escanea el QR. Te llega un aviso al celular (aunque esté bloqueado) cuando se encuentra partida, con tu línea, y eliges tu baneo y tu campeón entre las 3 opciones desde ahí, estés donde estés. Gratis y sin crear cuentas: usa un túnel de Cloudflare (la app descarga el conector oficial la primera vez) y notificaciones push estándar. Funciona en Android (Chrome) y en iPhone con iOS 16.4+ (agregándola a la pantalla de inicio). Solo tu celular, con la clave secreta del QR, puede ver la selección y elegir; nada más de la app se puede tocar desde fuera.
 - **Sugerencias para ampliar tu lista**: en *Mains*, 3 campeones por línea que ganan mucho ahora y se parecen a tus mains; un clic y los añades.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
@@ -44,18 +44,6 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
 
 La primera vez Windows puede mostrar *"Windows protegió su PC"* (el .exe no está firmado): **Más información → Ejecutar de todas formas**.
-
-### En Mac
-
-1. Descarga desde **Releases** el `.zip` de tu Mac y ábrelo: sale **LoL Buddy.app**.
-   - **Chip Apple** (M1, M2, M3, M4...): `LoL-Buddy-mac-apple.zip`
-   - **Intel**: `LoL-Buddy-mac-intel.zip`
-   - ¿No sabes cuál tienes? Menú  → **Acerca de esta Mac**: si dice *Chip Apple M…* es chip Apple; si dice *Procesador Intel…* es Intel.
-2. Arrástrala a **Aplicaciones**.
-3. La primera vez macOS dice que no puede verificarla (no está firmada por Apple): **clic derecho → Abrir → Abrir**. En macOS 15 o más nuevo, si no aparece la opción: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**. Solo se hace una vez.
-4. Abre el cliente de League e inicia sesión: LoL Buddy se conecta solo.
-
-La ventana usa Google Chrome o Microsoft Edge si los tienes (si no, Safari). LoL Buddy no sale en el Dock: corre de fondo y se cierra solo unos segundos después de cerrar su ventana. Tus mains y ajustes se guardan en `~/Library/Application Support/LoL Buddy`. Las actualizaciones funcionan igual que en Windows.
 
 ## Configuración
 
@@ -102,10 +90,7 @@ python lol_auto.py         # versión solo consola
 python lol_auto.py --test  # comprueba conexión y datos
 python simular.py mid      # simulación en consola
 compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinstaller)
-bash compilar_mac.sh       # en una Mac: genera LoL Buddy.app (necesita: pip install pyinstaller pillow)
 ```
-
-Al publicar una versión, GitHub Actions compila la de Mac solo (en una Mac con chip Apple y en una Intel) y sube `LoL-Buddy-mac-apple.zip` y `LoL-Buddy-mac-intel.zip` a esa versión (`.github/workflows/mac.yml`).
 
 ## Archivos
 
@@ -122,7 +107,7 @@ Al publicar una versión, GitHub Actions compila la de Mac solo (en una Mac con 
 | `simular.py` | Selección de campeón simulada para probar |
 | `updater.py` | Busca versiones nuevas en GitHub Releases y las instala al pulsar Actualizar |
 | `preflight.py` | Comprobaciones al arrancar (navegador, League) e instalación con winget en Windows |
-| `compilar.bat` / `compilar_mac.sh` | Compilan la versión de Windows / Mac |
+| `compilar.bat` | Compila `LoL Buddy.exe` |
 | `config.json` | Tus mains y ajustes |
 | `progreso.json` | Tu LP tras cada clasificatoria (se crea solo; no se sube a GitHub) |
 | `movil.json` | Clave secreta y celulares vinculados (se crea solo; no se sube a GitHub). `cloudflared` se descarga junto a él |

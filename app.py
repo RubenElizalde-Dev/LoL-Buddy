@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -55,6 +55,8 @@ DEFAULT_CONFIG = {
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
     "movil": False, "movil_segundos": 25,
+    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True,
+    "meta_lp": None, "perfiles": {}, "perfil": "",
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -68,7 +70,11 @@ EDITABLE = {
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
     "movil": bool, "movil_segundos": float,
+    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool,
 }
+# Lo que guarda un perfil (mains, first picks, evitar, flash y los ajustes de la pestana Ajustes)
+PROFILE_KEYS = ["mains", "first_pick", "evitar", "flash_tecla"] + [
+    k for k in EDITABLE if k not in ("tutorial_visto", "idioma", "movil", "movil_segundos")]
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
 
@@ -229,6 +235,8 @@ class App:
             "last_game": self.bot.last_game if self.bot else None,
             "live": self.bot.live.view() if self.bot and self.phase == "InProgress" else None,
             "history_at": self.bot.history_at if self.bot else 0,
+            "plan": self.bot.game_plan if self.bot and self.phase in ("GameStart", "InProgress", "Reconnect") else None,
+            "lobby_duo": self.bot.duo if self.bot and self.phase in ("Lobby", "Matchmaking") else None,
             "setup": self.setup.state(),
             "movil": self.remote.view(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
@@ -272,6 +280,8 @@ class App:
             if "idioma" in changes:
                 self.cfg["idioma"] = "en" if changes["idioma"] == "en" else "es"
                 L.LANG["code"] = self.cfg["idioma"]
+            if "meta_lp" in changes:
+                self.cfg["meta_lp"] = self.lp_goal(changes["meta_lp"])
             if "movil_segundos" in changes:
                 self.cfg["movil_segundos"] = min(28.0, max(10.0, self.cfg["movil_segundos"]))
             if "movil" in changes:
@@ -281,7 +291,57 @@ class App:
             if "rango_estadisticas" in changes and self.bot:
                 self.bot.stats = L.Stats(self.cfg["rango_estadisticas"])
             self.cfg["activo"] = self.running
+            prof = self.cfg.get("perfil")
+            if prof and prof in (self.cfg.get("perfiles") or {}):   # el perfil activo guarda tus cambios
+                self.cfg["perfiles"][prof] = self.snapshot()
             write_config(self.cfg)
+
+    def snapshot(self):
+        return copy.deepcopy({k: self.cfg.get(k) for k in PROFILE_KEYS if k in self.cfg})
+
+    def profile(self, data):
+        """Perfiles de configuracion: guardar el actual con un nombre, cambiar a otro o borrarlo."""
+        action, name = data.get("action"), str(data.get("name") or "").strip()[:30]
+        with self.lock:
+            profs = self.cfg.setdefault("perfiles", {})
+            if action == "save" and name:
+                if name not in profs and len(profs) >= 8:
+                    return {"ok": False, "error": "max"}
+                profs[name] = self.snapshot()
+                self.cfg["perfil"] = name
+                L.log(L.T(f"Perfil «{name}» guardado.", f"Profile “{name}” saved."))
+            elif action == "load" and name in profs:
+                snap = copy.deepcopy(profs[name])
+                self.cfg["perfil"] = ""            # que no se sobrescriba mientras se carga
+            elif action == "delete" and name in profs:
+                del profs[name]
+                if self.cfg.get("perfil") == name:
+                    self.cfg["perfil"] = ""
+            else:
+                return {"ok": False}
+            write_config(self.cfg)
+        if action == "load":
+            self.save_config(snap)
+            with self.lock:
+                self.cfg["perfil"] = name
+                write_config(self.cfg)
+            L.log(L.T(f"Perfil «{name}» activado.", f"Profile “{name}” activated."))
+        return {"ok": True, "config": self.cfg}
+
+    def lp_goal(self, g):
+        """Meta de LP: {q, tier, division, from}. "from" = tus LP al ponerla (para la barra de progreso)."""
+        if not isinstance(g, dict) or g.get("tier") not in L.X.TIERS:
+            return None
+        q = "RANKED_FLEX_SR" if g.get("q") == "RANKED_FLEX_SR" else "RANKED_SOLO_5x5"
+        div = g.get("division") if g.get("division") in L.X.DIVS and L.X.TIERS.index(g["tier"]) < 7 else ""
+        cur = None
+        if self.bot:
+            c = self.bot.progress.current.get(q) or self.bot.progress.data["snap"].get(q)
+            if c and c.get("tier") in L.X.TIERS:
+                cur = L.X.abs_lp(c["tier"], c.get("division"), c.get("lp"))
+        old = self.cfg.get("meta_lp") or {}
+        same = old.get("q") == q and old.get("tier") == g["tier"] and old.get("division", "") == div
+        return {"q": q, "tier": g["tier"], "division": div, "from": old.get("from") if same else cur}
 
     def reset_settings(self):
         """Vuelve la pestana Ajustes a como venia al descargar la app.
@@ -309,7 +369,7 @@ class App:
     def stats_page(self):
         if not self.bot:
             return {}
-        return L.X.stats_page(self.bot, self.bot.progress)
+        return L.X.stats_page(self.bot, self.bot.progress, self.bot.rivals)
 
     def suggestions(self):
         if not self.bot:
@@ -520,6 +580,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/bye":   # la ventana se esta cerrando (o recargando)
                 APP.bye_at = time.time()
                 return self.json({"ok": True})
+            if self.path == "/api/profile":   # perfiles de configuracion
+                return self.json(APP.profile(data))
             if self.path == "/api/runes":   # guardar u olvidar tus propias runas de un campeon
                 return self.json(APP.own_runes(data))
             if self.path == "/api/movil":   # desvincular celulares o mandar un aviso de prueba

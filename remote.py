@@ -306,11 +306,16 @@ class Remote:
         if app.phase in ("GameStart", "InProgress") and w.get("pick") and bot:
             out["game"] = {"pick": w["pick"], "pick_name": name(w["pick"]),
                            "vs": w.get("vs"), "vs_name": name(w["vs"]) if w.get("vs") else None}
+            plan = getattr(app.bot, "game_plan", None) if app.bot else None
+            if plan and plan.get("champ") == w["pick"]:
+                out["game"]["plan"] = [{"t": k["t"], "v": k["v"]} for k in plan["keys"]]
         live = app.bot.live.view() if app.bot and app.phase == "InProgress" else None
         if live:
             tip = live.get("tip") or {}
             out["live"] = {"tip": f"{tip.get('name')}: {tip.get('why')}" if tip.get("name") else None,
-                           "alerts": [a.get("text") for a in live.get("alerts") or [] if isinstance(a, dict)][:3]}
+                           "alerts": [a.get("text") for a in live.get("alerts") or [] if isinstance(a, dict)][:3],
+                           "timers": [{"k": t["k"], "at": t["at"], "who": t.get("who")} for t in live.get("timers") or []],
+                           "time": live.get("time")}
         return out
 
     def choose(self, cid):

@@ -448,6 +448,40 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .alerts li img{width:30px;height:30px;border-radius:50%;border:1px solid var(--red);flex:none}
 .alerts li time{color:var(--faint);font-size:11.5px;margin-left:auto;flex:none}
 .racts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+/* plan de partida, temporizadores, duo, repaso semanal, meta de LP y perfiles */
+.plan{display:none;margin-bottom:18px;border-color:rgba(200,170,110,.5)!important}
+.plan.on{display:block}
+.plan .ph{display:flex;align-items:center;gap:12px}
+.plan .ph .btn{margin-left:auto}
+.pkeys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.pkey{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:rgba(255,255,255,.02);font-size:13px;line-height:1.55;color:var(--text)}
+.pkey small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+.pkey img{width:24px;height:24px;border-radius:50%;vertical-align:middle;margin-right:6px;border:1px solid var(--red)}
+.timers{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 12px}
+.timers span{border:1px solid var(--line2);border-radius:99px;padding:5px 12px;font-size:12.5px;color:var(--muted)}
+.timers span b{color:var(--gold-hi);margin-left:4px}
+.timers span.ally{border-color:rgba(61,220,151,.45)} .timers span.enemy{border-color:rgba(232,64,87,.45)}
+.week{margin-bottom:18px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.wbox{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:rgba(255,255,255,.02);font-size:13px;color:var(--muted);line-height:1.5}
+.wbox small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+.wbox b{color:var(--gold-hi);font-size:15px}
+.wbox .wch{display:flex;align-items:center;gap:8px;margin:3px 0}
+.wbox .wch img{width:26px;height:26px;border-radius:50%;border:1px solid var(--line2)}
+.wbox.bad .wch img{border-color:var(--red)}
+.goal{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.55}
+.goal .gbar{height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin:8px 0}
+.goal .gbar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold-hi))}
+.goal .gset{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.goal .gset select{min-width:0}
+.profs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.profs button{background:rgba(255,255,255,.03);border:1px solid var(--line2);color:var(--text);border-radius:99px;padding:6px 8px 6px 14px;
+  font:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.profs button.on{border-color:var(--gold);color:var(--gold-hi);background:rgba(200,170,110,.1)}
+.profs button i{font-style:normal;color:var(--faint);padding:0 6px;border-radius:99px}
+.profs button i:hover{color:#ff8a9a}
+.profnew{display:flex;gap:8px}
+.profnew input{flex:1;min-width:0;background:rgba(0,0,0,.25);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px}
 .racts .btn{padding:7px 12px;font-size:10.5px}
 /* sugerencias en Mains */
 .sugg{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:12px;font-size:12px;color:var(--muted)}
@@ -579,6 +613,7 @@ main{container:main / inline-size;min-width:0}
 @container main (max-width:900px){
   .live{grid-template-columns:1fr}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pkeys{grid-template-columns:1fr}
   .mets{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hero{grid-row:auto;min-height:360px}
   .sgrid{grid-template-columns:1fr}
@@ -723,6 +758,8 @@ main{container:main / inline-size;min-width:0}
       </div>
     </div>
     <div class="banner" id="banner">No encuentro el cliente de League. Abrelo e inicia sesion; me conecto solo.</div>
+    <div class="rest" id="duoNote"><div><b id="duoTitle"></b><span id="duoMsg"></span></div></div>
+    <div class="card pad plan" id="plan"><div class="ph"><h3 id="planTitle">Plan de partida</h3><button class="btn ghost" id="planOk">Entendido</button></div><div id="planBody"></div></div>
     <div class="card pad lhelp" id="lhelp"><h3>Ayuda en partida</h3><div id="lhelpBody"></div>
       <div class="inote">Solo información, con la API oficial del juego: LoL Buddy no juega por ti.</div></div>
     <div class="card pad lastg" id="lastg"><h3>Tu última partida</h3><div id="lastgBody"></div></div>
@@ -851,6 +888,7 @@ main{container:main / inline-size;min-width:0}
       </div></div>
     <div class="sgrid">
       <div class="card pad phonecard" id="phoneCard"><h3 id="phoneTitle"></h3><div id="phoneBox"></div></div>
+      <div class="card pad"><h3>Perfiles</h3><div id="profBox"></div></div>
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
       <div class="card pad"><h3>Decisiones</h3>
         <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>Si la linea no tiene campeones en la pestana First pick</small></div>
@@ -1003,6 +1041,10 @@ const I18N = (() => {
     "Resumen al terminar":"Summary after each game","Tus números de cada partida contra tus medias, con un consejo":"Your numbers from each game against your averages, with a tip",
     "Te aviso de objetos clave del enemigo y te recomiendo tu próximo objeto (API oficial, solo información)":"I warn you about key enemy items and recommend your next item (official API, information only)",
     "Notificaciones":"Notifications","Aviso de Windows cuando se encuentra partida":"System notification when a match is found",
+    "Jugar en dúo":"Duo play","Si juegas con un amigo, elijo pensando en su campeón y te aviso si eligen la misma línea":"If you play with a friend, I pick with their champion in mind and warn you if you both chose the same role",
+    "Rivales difíciles para ti":"Your hard opponents","Miro en tu historial contra quién pierdes para banearlo y elegir mejor contra él":"I check your history for who you lose to, to ban them and pick better against them",
+    "Temporizadores de jungla":"Jungle timers","En partida apunto cuándo cae el dragón, el barón o el heraldo y te aviso 1 minuto antes de que reaparezcan":"In game I note when dragon, baron or herald die and warn you 1 minute before they respawn",
+    "Plan de partida":"Game plan","En la pantalla de carga, 3 claves para esa partida":"On the loading screen, 3 keys for that game","Perfiles":"Profiles","Entendido":"Got it",
     "Tus runas guardadas":"Your saved runes","Se usan siempre con ese campeón. Pulsa uno para olvidarlas.":"Always used with that champion. Click one to forget them.",
     "Programa cerrado":"Program closed","Vuelve a abrir Iniciar.bat":"Open LoL Buddy again","⛔ Evitar":"⛔ Avoid",
     // guia
@@ -1130,6 +1172,10 @@ const TOGGLES2 = [
   {k:"resumen_partida", n:"Resumen al terminar", s:"Tus números de cada partida contra tus medias, con un consejo"},
   {k:"ayuda_partida", n:"Ayuda en partida", s:"Te aviso de objetos clave del enemigo y te recomiendo tu próximo objeto (API oficial, solo información)"},
   {k:"notificaciones", n:"Notificaciones", s:"Aviso de Windows cuando se encuentra partida"},
+  {k:"duo", n:"Jugar en dúo", s:"Si juegas con un amigo, elijo pensando en su campeón y te aviso si eligen la misma línea"},
+  {k:"rivales_dificiles", n:"Rivales difíciles para ti", s:"Miro en tu historial contra quién pierdes para banearlo y elegir mejor contra él"},
+  {k:"temporizadores", n:"Temporizadores de jungla", s:"En partida apunto cuándo cae el dragón, el barón o el heraldo y te aviso 1 minuto antes de que reaparezcan"},
+  {k:"plan_partida", n:"Plan de partida", s:"En la pantalla de carga, 3 claves para esa partida"},
 ];
 const RANGES2 = [
   {k:"accept_delay_seconds", n:"Espera al aceptar", s:"Segundos antes de aceptar", min:0, max:8, step:.5, f:v=>v+" s"},
@@ -1310,7 +1356,8 @@ function renderLive(st){
   // matchup dificil
   const w = inCS && cid ? v.warning : null;
   $("#warn").classList.toggle("on", !!w);
-  if(w) setHTML($("#warnBody"), `<div class="wtop"><img src="${champIcon(w.vs)}" alt=""><b>${champName(cid)} solo le gana a ${champName(w.vs)} el ${(w.wr*100).toFixed(1)}% de las veces</b></div>
+  if(w) setHTML($("#warnBody"), `<div class="wtop"><img src="${champIcon(w.vs)}" alt=""><b>${w.wr != null ? `${champName(cid)} solo le gana a ${champName(w.vs)} el ${(w.wr*100).toFixed(1)}% de las veces`
+      : Lx(`Tú le has ganado a ${champName(w.vs)} solo ${w.mine[0]} de ${w.mine[1]} veces`, `You've only beaten ${champName(w.vs)} ${w.mine[0]} of ${w.mine[1]} times`)}</b></div>
     <ul>${(w.tips||[]).map(t=>`<li>${t}</li>`).join("")}</ul>`);
   // aumentos de Arena
   const ag = inCS ? v.augments : null;
@@ -1395,7 +1442,7 @@ function renderLive(st){
 
   $("#simBtn").disabled = !st.connected || st.sim_running;
   $("#simBar").style.display = st.sim_running ? "none" : "flex";
-  renderLastGame(st, ph); renderLiveHelp(st, ph);
+  renderLastGame(st, ph); renderLiveHelp(st, ph); renderPlan(st, ph); renderDuo(st, ph);
   if(st.sim_running) showSimRun(st.sim_status || {step:0,title:"Preparando la simulación",text:"Buscando una partida de prueba..."});
   else $("#simRun").style.display = "none";
 }
@@ -1424,9 +1471,46 @@ function renderLiveHelp(st, ph){
   const tip = h.tip ? `<div class="nxt"><img src="${itemIcon(h.tip.item)}" alt=""><div><small>${Lx("Próximo objeto recomendado","Recommended next item")}</small><b>${h.tip.name}</b><span>${h.tip.why}</span></div></div>` : "";
   const al = h.alerts.length ? `<ul class="alerts">${h.alerts.map(a=>`<li>${a.champ?`<img src="${champIcon(a.champ)}" alt="">`:""}<span>${a.text}</span><time>${mmss(a.t)}</time></li>`).join("")}</ul>`
     : `<div class="inote" style="margin-top:4px">${Lx("Sin avisos todavía. Te aviso si un enemigo compra un objeto clave (Zhonya, Ángel de la Guarda...) o va muy fuerte.","No alerts yet. I'll tell you if an enemy buys a key item (Zhonya's, Guardian Angel...) or gets very fed.")}</div>`;
-  setHTML($("#lhelpBody"), tip + al);
+  const OBJ = {dragon:Lx("Dragón","Dragon"), elder:Lx("Dragón ancestral","Elder Dragon"), baron:Lx("Barón","Baron")};
+  const tm = (h.timers||[]).length ? `<div class="timers">${h.timers.map(t=>`<span class="${t.who||""}">${OBJ[t.k]||t.k}<b>${mmss(t.at)}</b></span>`).join("")}</div>` : "";
+  setHTML($("#lhelpBody"), tm + tip + al);
+}
+function renderPlan(st, ph){
+  const p = st.plan, live = st.live;
+  const show = !!p && ["GameStart","InProgress","Reconnect"].includes(ph) && (!live || (live.time||0) < 150)
+    && localStorage.getItem("planOk") !== String(p.at);
+  $("#plan").classList.toggle("on", show); if(!show) return;
+  $("#planTitle").textContent = Lx("Plan de partida","Game plan") + " · " + champName(p.champ) + (p.vs ? " " + Lx("contra","vs") + " " + champName(p.vs) : "");
+  setHTML($("#planBody"), `<div class="pkeys">${p.keys.map(k=>`<div class="pkey"><small>${k.t}</small>${k.id?`<img src="${champIcon(k.id)}" alt="">`:""}${k.v}</div>`).join("")}</div>`);
+}
+function renderDuo(st, ph){
+  const d = st.lobby_duo, box = $("#duoNote");
+  const show = !!d && (d.members||[]).length > 0;
+  box.classList.toggle("on", show); if(!show) return;
+  const names = d.members.map(m=>m.name).join(", ");
+  $("#duoTitle").textContent = d.clash ? Lx("Misma línea","Same role") : Lx("Juegas en dúo","Duo queue");
+  $("#duoMsg").textContent = d.clash
+    ? Lx(`Tú y ${d.clash_with} eligieron ${laneName(d.clash)} como línea principal: cambien una para no pisarse.`, `You and ${d.clash_with} both chose ${laneName(d.clash)} as main role: change one so you don't overlap.`)
+    : Lx(`Con ${names}: en la selección tendré en cuenta su campeón.`, `With ${names}: in champ select I'll take their champion into account.`);
+  box.style.borderColor = d.clash ? "rgba(232,64,87,.45)" : "";
 }
 document.addEventListener("click", async e => {
+  if(e.target.closest("#planOk")){ const p = S.lastState?.plan; if(p) localStorage.setItem("planOk", String(p.at)); $("#plan").classList.remove("on"); }
+  const pf = e.target.closest("[data-prof]");
+  if(pf){ const del = e.target.closest("[data-pdel]");
+    if(del){ if(!confirm(Lx(`¿Borrar el perfil «${pf.dataset.prof}»?`, `Delete profile “${pf.dataset.prof}”?`))) return;
+      const r = await api("/api/profile", {action:"delete", name:pf.dataset.prof}); if(r.config){ S.cfg = r.config; renderProfiles(); } return; }
+    if(pf.dataset.prof === S.cfg.perfil) return;
+    const r = await api("/api/profile", {action:"load", name:pf.dataset.prof});
+    if(r.config){ S.cfg = r.config; renderSettings(); renderFirst(); renderMains(); toast(Lx(`Perfil: ${pf.dataset.prof}`, `Profile: ${pf.dataset.prof}`)); } }
+  if(e.target.closest("#profSave")){ const name = $("#profName").value.trim(); if(!name) { $("#profName").focus(); return; }
+    const r = await api("/api/profile", {action:"save", name});
+    if(r.error === "max"){ toast(Lx("Máximo 8 perfiles","Up to 8 profiles")); return; }
+    if(r.config){ S.cfg = r.config; renderProfiles(); toast(Lx(`Perfil «${name}» guardado`, `Profile “${name}” saved`)); } }
+  const gs = e.target.closest("[data-goalset]");
+  if(gs){ const box = gs.closest(".goal"), tier = box.querySelector("[data-gt]").value, div = box.querySelector("[data-gd]").value;
+    await saveCfg({meta_lp: {q: gs.dataset.goalset, tier, division: div}}); loadStats(); toast(Lx("Meta guardada","Goal saved")); }
+  if(e.target.closest("[data-goaloff]")){ await saveCfg({meta_lp: null}); loadStats(); toast(Lx("Meta quitada","Goal removed")); }
   if(e.target.closest("#lastgOk")){ const g = S.lastState?.last_game; if(g) localStorage.setItem("lastGameOk", String(g.id)); $("#lastg").classList.remove("on"); }
   if(e.target.closest("#rSave")){ const r = await api("/api/runes", {action:"save"});
     if(r.ok){ S.cfg = r.config; renderSettings(); toast(Lx("Runas guardadas para este campeón","Runes saved for this champion")); }
@@ -1476,9 +1560,10 @@ function renderStats(){
     return `<div class="card pad"><h3>${qn}</h3><div class="rk"><div class="emb">${(r.division||tierName(r.tier).slice(0,1))}</div>
       <div><b>${tierName(r.tier)} ${r.division||""} · ${r.lp} LP</b><small>${r.wins}${Lx("V","W")} ${r.losses}${Lx("D","L")} · ${pct(r.wins,g)} ${Lx("de victorias","win rate")}</small></div></div>
       ${r.division ? `<div class="lpbar"><i style="width:${Math.min(100,r.lp)}%"></i></div>` : ""}
-      <div class="rkn">${note}</div>${deltas?`<div class="deltas">${deltas}</div>`:""}${line.length>=2?spark(line):""}</div>`;
+      <div class="rkn">${note}</div>${deltas?`<div class="deltas">${deltas}</div>`:""}${line.length>=2?spark(line):""}${goalBox(r)}</div>`;
   }).join("");
   let h = ranked ? `<div class="stgrid">${ranked}</div>` : "";
+  h += weekBox(d.week);
   if(d.games){
     const st = d.streak || {};
     h += `<div class="tiles">
@@ -1499,6 +1584,45 @@ function renderStats(){
         ${spark(d.trend, {min:0, max:1, ref:.5, refLabel:"50%"}) || `<div class="inote">${Lx("Hacen falta al menos 10 partidas.","At least 10 games are needed.")}</div>`}</div></div>`;
   }
   setHTML($("#stBody"), h);
+}
+
+function goalBox(r){
+  const TIERS = ["IRON","BRONZE","SILVER","GOLD","PLATINUM","EMERALD","DIAMOND","MASTER","GRANDMASTER","CHALLENGER"];
+  const g = r.goal, DIVS = ["IV","III","II","I"];
+  // sin meta: se propone la division siguiente a la tuya
+  let dt = r.tier, dd = r.division || "IV";
+  if(!g){ const i = DIVS.indexOf(dd), t = TIERS.indexOf(r.tier);
+    if(t >= 7 || i < 0){ dt = TIERS[Math.min(t + 1, 9)]; dd = "IV"; } else if(i < 3) dd = DIVS[i + 1]; else { dt = TIERS[t + 1]; dd = "IV"; } }
+  const gt = g ? g.tier : dt, gd = g ? (g.division || "IV") : dd;
+  const sel = `<div class="gset"><select data-gt>${TIERS.map(t=>`<option value="${t}" ${gt===t?"selected":""}>${tierName(t)}</option>`).join("")}</select>
+    <select data-gd>${DIVS.map(x=>`<option ${gd===x?"selected":""}>${x}</option>`).join("")}</select>
+    <button class="btn ghost" data-goalset="${r.q}">${g?Lx("Cambiar meta","Change goal"):Lx("Poner meta","Set goal")}</button>
+    ${g?`<button class="btn ghost" data-goaloff>${Lx("Quitar","Remove")}</button>`:""}</div>`;
+  if(!g) return `<div class="goal"><b style="color:var(--gold-hi)">${Lx("Objetivo de LP","LP goal")}</b> · ${Lx("Marca una meta y te digo cuánto te falta.","Set a goal and I'll tell you how far you are.")}${sel}</div>`;
+  const name = `${tierName(g.tier)} ${g.division||""}`.trim();
+  let txt;
+  if(g.done) txt = Lx(`¡Llegaste a <b>${name}</b>! Pon una meta nueva.`, `You reached <b>${name}</b>! Set a new goal.`);
+  else { txt = Lx(`Te faltan <b>${g.need} LP</b> para <b>${name}</b>.`, `You need <b>${g.need} LP</b> to reach <b>${name}</b>.`);
+    txt += " " + (g.games ? Lx(`A tu ritmo, unas <b>${g.games} partidas</b> (sumas ${g.net} LP por partida de media).`, `At your pace, about <b>${g.games} games</b> (you net ${g.net} LP per game).`)
+      : r.gain ? Lx("A tu ritmo actual no sumas LP: una buena racha lo cambia.", "At your current pace you aren't gaining LP: a good streak changes that.")
+      : Lx("Juega unas clasificatorias con LoL Buddy abierto para estimar cuántas partidas te faltan.", "Play a few ranked games with LoL Buddy open to estimate how many games you need.")); }
+  return `<div class="goal"><b style="color:var(--gold-hi)">${Lx("Objetivo","Goal")}: ${name}</b><div class="gbar"><i style="width:${Math.round((g.pct||0)*100)}%"></i></div>${txt}${sel}</div>`;
+}
+function weekBox(w){
+  if(!w) return "";
+  if(w.games < 3) return `<div class="card pad week"><h3>${Lx("Repaso de la semana","Weekly review")}</h3><div class="inote">${Lx("Juega al menos 3 partidas esta semana para ver tu repaso.","Play at least 3 games this week to see your review.")}</div></div>`;
+  const pct = (a,b) => Math.round(a/b*100) + "%";
+  const who = (id, extra) => `<div class="wch"><img src="${champIcon(id)}" alt=""><b>${champName(id)}</b></div>${extra}`;
+  const boxes = [];
+  if(w.best) boxes.push(`<div class="wbox"><small>${Lx("Tu mejor campeón","Your best champion")}</small>${who(w.best.id, `${w.best.wins}/${w.best.games} ${Lx("victorias","wins")} (${pct(w.best.wins,w.best.games)})`)}</div>`);
+  if(w.worst) boxes.push(`<div class="wbox bad"><small>${Lx("Tu peor campeón","Your worst champion")}</small>${who(w.worst.id, `${w.worst.wins}/${w.worst.games} ${Lx("victorias","wins")} (${pct(w.worst.wins,w.worst.games)})`)}</div>`);
+  if(w.lp_lane) boxes.push(`<div class="wbox"><small>${Lx("Donde más LP subes","Where you gain most LP")}</small><b>${laneName(w.lp_lane.lane)}</b><br>${w.lp_lane.lp>=0?"+":""}${w.lp_lane.lp} LP ${Lx("en","in")} ${w.lp_lane.games} ${Lx("clasificatorias","ranked games")}</div>`);
+  else if(w.best_lane) boxes.push(`<div class="wbox"><small>${Lx("Tu mejor línea","Your best lane")}</small><b>${laneName(w.best_lane.lane)}</b><br>${w.best_lane.wins}/${w.best_lane.games} ${Lx("victorias","wins")} (${pct(w.best_lane.wins,w.best_lane.games)})</div>`);
+  if(w.best_hour) boxes.push(`<div class="wbox"><small>${Lx("Cuándo ganas más","When you win most")}</small><b>${w.best_hour.name.charAt(0).toUpperCase()+w.best_hour.name.slice(1)}</b><br>${w.best_hour.wins}/${w.best_hour.games} ${Lx("victorias","wins")} (${pct(w.best_hour.wins,w.best_hour.games)})
+    <div style="font-size:12px;margin-top:4px">${(w.hours||[]).map(x=>`${x.name}: ${pct(x.wins,x.games)}`).join(" · ")}</div></div>`);
+  if((w.rivals||[]).length) boxes.push(`<div class="wbox bad"><small>${Lx("Rivales más difíciles","Hardest opponents")}</small>${w.rivals.map(r=>`<div class="wch"><img src="${champIcon(r.id)}" alt=""><span><b style="font-size:13.5px">${champName(r.id)}</b> · ${Lx(`le ganaste ${r.wins} de ${r.games}`, `you beat them ${r.wins} of ${r.games}`)}</span></div>`).join("")}</div>`);
+  return `<div class="card pad week"><h3>${Lx("Repaso de la semana","Weekly review")} · ${w.wins}${Lx("V","W")} ${w.games-w.wins}${Lx("D","L")} (${pct(w.wins,w.games)})</h3>
+    <div class="wgrid">${boxes.join("") || `<div class="inote">${Lx("Aún hay pocos datos de esta semana.","Not enough data this week yet.")}</div>`}</div></div>`;
 }
 
 /* ---------- sugerencias para ampliar tu lista ---------- */
@@ -1713,10 +1837,20 @@ function renderSettings(){
       <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-r="${r.k}" style="--p:${p}%"></div></div>`; };
   $("#sliders1").innerHTML = RANGES1.map(rng).join("");
   $("#sliders2").innerHTML = RANGES2.map(rng).join("");
-  S.rng = rng; renderPhone();
+  S.rng = rng; renderPhone(); renderProfiles();
   $("#rank").value = S.cfg.rango_estadisticas || "emerald_plus";
   $("#firstPick").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
   renderFlash();
+}
+function renderProfiles(){
+  const box = $("#profBox"); if(!box || !S.cfg) return;
+  const names = Object.keys(S.cfg.perfiles || {}), cur = S.cfg.perfil || "";
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+  box.innerHTML = `<div class="inote" style="margin:0">${Lx("Guarda tus mains, first picks y ajustes con un nombre (por ejemplo «SoloQ en serio» o «ARAM») y cambia entre ellos con un clic. Lo que cambies se guarda en el perfil activo.",
+      "Save your mains, first picks and settings under a name (e.g. “Serious SoloQ” or “ARAM”) and switch with one click. Changes are saved to the active profile.")}</div>
+    ${names.length ? `<div class="profs">${names.map(n=>`<button data-prof="${esc(n)}" class="${n===cur?"on":""}">${esc(n)}<i data-pdel title="${Lx("Borrar","Delete")}">✕</i></button>`).join("")}</div>` : ""}
+    <div class="profnew" style="margin-top:${names.length?0:10}px"><input id="profName" maxlength="30" placeholder="${Lx("Nombre del perfil","Profile name")}">
+      <button class="btn" id="profSave">${Lx("Guardar actual","Save current")}</button></div>`;
 }
 function renderFlash(){
   const fk = S.cfg.flash_tecla || {};

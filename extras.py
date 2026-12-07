@@ -31,6 +31,11 @@ def T(es, en):
     return en if LANG["code"] == "en" else es
 
 
+def mmss(secs):
+    secs = int(max(0, secs))
+    return f"{secs // 60}:{secs % 60:02d}"
+
+
 # ---------------------------------------------------------------- partidas del historial
 def game_lane(me):
     """Linea en la que jugaste esa partida (segun el cliente)."""
@@ -230,7 +235,7 @@ class Progress:
             self.save()
         return changed
 
-    def view(self):
+    def view(self, goal=None):
         out = []
         for qt in ("RANKED_SOLO_5x5", "RANKED_FLEX_SR"):
             cur = self.current.get(qt) or self.data["snap"].get(qt)
@@ -257,14 +262,272 @@ class Progress:
                         "gain": round(gain) if gain else None, "loss": round(loss) if loss else None,
                         "to_next": to_next, "wr_recent": round(wr, 3),
                         "recent": [{"win": g["win"], "delta": g["delta"], "when": g["when"]} for g in recs[-12:]],
-                        "line": [abs_lp(g["tier"], g["division"], g["lp"]) for g in recs[-30:]]})
+                        "line": [abs_lp(g["tier"], g["division"], g["lp"]) for g in recs[-30:]],
+                        "goal": goal_view(cur, goal, wr, gain, loss) if goal and goal.get("q") == qt else None})
         return out
 
 
+# ---------------------------------------------------------------- contra quien pierdes tu
+class Rivals:
+    """Tu rival de linea en cada partida (rivales.json): el historial del cliente solo trae tus datos,
+    asi que se lee el detalle de cada partida una vez y se guarda."""
+
+    def __init__(self, folder):
+        self.path = os.path.join(folder, "rivales.json")
+        self.lock = threading.Lock()
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                self.data = json.load(f)
+        except (OSError, ValueError):
+            self.data = {}
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.data, f)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+
+    def update(self, lcu, history, puuid, limit=12):
+        """Lee el detalle de hasta `limit` partidas nuevas de la Grieta. Devuelve cuantas leyo."""
+        todo = [g for g in history if g["queue"] in RIFT_QUEUES and str(g["id"]) not in self.data][:limit]
+        for g in todo:
+            try:
+                d = lcu.get(f"/lol-match-history/v1/games/{g['id']}") or {}
+            except Exception:
+                break
+            parts = d.get("participants") or []
+            pid = next((i.get("participantId") for i in d.get("participantIdentities") or []
+                        if (i.get("player") or {}).get("puuid") == puuid), None)
+            me = next((x for x in parts if x.get("participantId") == pid), None)
+            rec = {"champ": g["champ"], "win": g["win"], "when": g["when"], "lane": g.get("lane"), "vs": None, "en": []}
+            if me:
+                enemies = [x for x in parts if x.get("teamId") != me.get("teamId")]
+                rec["en"] = [x.get("championId") for x in enemies]
+                lane = game_lane(me)
+                same = [x for x in enemies if lane and game_lane(x) == lane]
+                if len(same) == 1:
+                    rec["vs"] = same[0].get("championId")
+            with self.lock:
+                self.data[str(g["id"])] = rec
+        if todo:
+            with self.lock:
+                if len(self.data) > 400:   # solo las mas recientes
+                    for k in sorted(self.data, key=lambda k: self.data[k].get("when", 0))[:-400]:
+                        del self.data[k]
+                self.save()
+        return len(todo)
+
+    def record(self, lane=None):
+        """{rival: [victorias tuyas, partidas]} contra tu rival de linea (de una linea o de todas)."""
+        out = {}
+        with self.lock:
+            for r in self.data.values():
+                if r.get("vs") and (not lane or r.get("lane") == lane):
+                    x = out.setdefault(r["vs"], [0, 0])
+                    x[0] += bool(r["win"])
+                    x[1] += 1
+        return out
+
+    def nemesis(self, lane=None, min_games=3, max_wr=0.4):
+        """Rivales contra los que mas pierdes: [(rival, victorias, partidas)], el peor primero."""
+        rows = [(c, w, g) for c, (w, g) in self.record(lane).items() if g >= min_games and w / g <= max_wr]
+        return sorted(rows, key=lambda r: (r[1] / r[2], -r[2]))
+
+
+def slot_name(h):
+    if h < 6:
+        return T("de madrugada", "late at night")
+    if h < 12:
+        return T("por la mañana", "in the morning")
+    if h < 18:
+        return T("por la tarde", "in the afternoon")
+    return T("por la noche", "in the evening")
+
+
+def weekly_review(bot, progress, rivals):
+    """Tus ultimos 7 dias: mejor y peor campeon, linea donde mas LP subes, horas y rivales dificiles."""
+    since = time.time() - 7 * 86400
+    games = [g for g in bot.history if g["queue"] in RIFT_QUEUES and g["when"] >= since]
+    if len(games) < 3:
+        return {"games": len(games)}
+    out = {"games": len(games), "wins": sum(g["win"] for g in games)}
+    champs = {}
+    for g in games:
+        c = champs.setdefault(g["champ"], [0, 0])
+        c[0] += g["win"]
+        c[1] += 1
+    rated = [(w / n, n, cid) for cid, (w, n) in champs.items() if n >= 2]
+    if rated:
+        best = max(rated)
+        out["best"] = {"id": best[2], "wins": champs[best[2]][0], "games": best[1]}
+        worst = min(rated, key=lambda r: (r[0], -r[1]))
+        if worst[2] != best[2]:
+            out["worst"] = {"id": worst[2], "wins": champs[worst[2]][0], "games": worst[1]}
+    # LP por linea: cada clasificatoria apuntada se une con su partida del historial
+    lp = {}
+    if progress:
+        ranked = [g for g in games if g["queue"] in RANKED_QUEUES]
+        for rec in progress.data.get("games") or []:
+            if rec.get("delta") is None or rec["when"] < since:
+                continue
+            cands = [g for g in ranked if RANKED_QUEUES[g["queue"]] == rec["q"] and
+                     0 <= rec["when"] - (g["when"] + g["secs"]) < 3 * 3600 and g["win"] == rec["win"]]
+            if cands and cands[0].get("lane"):
+                x = lp.setdefault(cands[0]["lane"], [0, 0])
+                x[0] += rec["delta"]
+                x[1] += 1
+    if lp:
+        lane, (d, n) = max(lp.items(), key=lambda kv: kv[1][0])
+        out["lp_lane"] = {"lane": lane, "lp": d, "games": n}
+        out["lp_lanes"] = [{"lane": k, "lp": v[0], "games": v[1]} for k, v in sorted(lp.items(), key=lambda kv: -kv[1][0])]
+    lanes = {}
+    for g in games:
+        if g.get("lane"):
+            x = lanes.setdefault(g["lane"], [0, 0])
+            x[0] += g["win"]
+            x[1] += 1
+    good = [(w / n, n, ln) for ln, (w, n) in lanes.items() if n >= 2]
+    if good:
+        r = max(good)
+        out["best_lane"] = {"lane": r[2], "wins": lanes[r[2]][0], "games": r[1]}
+    slots = {}
+    for g in games:
+        h = time.localtime(g["when"]).tm_hour
+        k = 0 if h < 6 else 1 if h < 12 else 2 if h < 18 else 3
+        x = slots.setdefault(k, [0, 0])
+        x[0] += g["win"]
+        x[1] += 1
+    out["hours"] = [{"slot": k, "name": slot_name(k * 6), "wins": v[0], "games": v[1]} for k, v in sorted(slots.items())]
+    hs = [(v[0] / v[1], v[1], k) for k, v in slots.items() if v[1] >= 2]
+    if len(hs) >= 2:
+        b = max(hs)
+        out["best_hour"] = {"name": slot_name(b[2] * 6), "wins": slots[b[2]][0], "games": b[1]}
+    if rivals:
+        out["rivals"] = [{"id": c, "wins": w, "games": n} for c, w, n in rivals.nemesis(min_games=2, max_wr=0.5)[:3]]
+    return out
+
+
+def goal_view(cur, goal, wr, gain, loss):
+    """Cuanto te falta para tu meta de LP y cuantas partidas, a tu ritmo."""
+    if not goal or goal.get("q") is None:
+        return None
+    target = abs_lp(goal.get("tier"), goal.get("division") or "IV", 0)
+    now = abs_lp(cur["tier"], cur.get("division"), cur["lp"])
+    if target is None or now is None:
+        return None
+    start = goal.get("from")
+    start = now if start is None else min(start, now)
+    need = target - now
+    out = {"tier": goal["tier"], "division": goal.get("division") or "", "need": max(0, need), "done": need <= 0,
+           "pct": 1.0 if need <= 0 else round(max(0.0, (now - start) / max(1, target - start)), 3), "games": None}
+    if need > 0 and gain:
+        net = wr * gain - (1 - wr) * (loss or gain)
+        out["games"] = math.ceil(need / net) if net > 0.5 else None
+        out["net"] = round(net, 1)
+    return out
+
+
+# ---------------------------------------------------------------- plan de partida (pantalla de carga)
+WIN_CON = {
+    "assassin": ("Busca al tirador o al mago enemigo cuando esté solo o fuera de posición.",
+                 "Hunt the enemy marksman or mage when they're alone or out of position."),
+    "mage": ("Controla las zonas con tus habilidades y pelea desde lejos, detrás de tu línea frontal.",
+             "Control zones with your spells and fight from range, behind your frontline."),
+    "tank": ("Inicia las peleas y protege a tus tiradores: tu trabajo es que ellos pegen.",
+             "Start the fights and protect your carries: your job is to let them deal damage."),
+    "fighter": ("Presiona una línea lateral y obliga a que vengan a por ti; en las peleas, entra después del tanque.",
+                "Push a side lane and force them to come to you; in fights, go in after your tank."),
+    "marksman": ("Mantente detrás de tu línea frontal y pega a lo que tengas más cerca: si vives, ganas la pelea.",
+                 "Stay behind your frontline and hit what's closest: if you survive, you win the fight."),
+    "support": ("Pon visión antes de cada objetivo y protege (o abre el camino) a tu tirador.",
+                "Ward before every objective and protect (or engage for) your carry."),
+}
+WATCH = {
+    "assassin": ("es asesino: no camines solo por la jungla y guarda tu Flash.", "is an assassin: don't walk alone through the jungle and keep Flash up."),
+    "mage": ("es mago con mucho daño de golpe: no te quedes en línea con sus habilidades.", "is a burst mage: don't stand in line with their spells."),
+    "marksman": ("es su tirador: si lo alcanzan en las peleas, se acaba la pelea.", "is their carry: if your team reaches them in fights, the fight is over."),
+    "fighter": ("gana las peleas largas: no lo dejes entrar sin que gaste sus habilidades antes.", "wins extended fights: make them use their abilities before you commit."),
+    "tank": ("inicia sus peleas: si lo esquivan, su equipo se queda sin entrada.", "starts their fights: dodge their engage and their team has no way in."),
+    "support": ("es quien protege a su tirador: si cae primero, su tirador queda solo.", "protects their carry: take them down first and the carry is alone."),
+}
+
+
+def game_plan(bot, cid, opgg_pos, vs, enemies):
+    """3 claves para la partida: como ganas, cuando eres mas fuerte y a quien vigilar."""
+    if not cid:
+        return None
+    info = bot.champ_info(cid)
+    pos = opgg_pos or bot.stats.main_position(cid)
+    keys = []
+    role = next((r for r in info["roles"] if r in WIN_CON), None)
+    wr = None
+    if vs:
+        try:
+            row = next((r for r in bot.stats.counters(cid, pos) if r.get("champion_id") == vs), None)
+            if row and row.get("play", 0) >= 100:
+                wr = row["win"] / row["play"]
+        except Exception:
+            pass
+    lane_txt = ""
+    if vs and wr is not None:
+        lane_txt = (T(f"Tu línea contra {bot.name(vs)} es favorable ({wr:.0%}): busca ventaja y ayuda a tu equipo con ella. ",
+                      f"Your lane against {bot.name(vs)} is favorable ({wr:.0%}): get ahead and use it to help your team. ")
+                    if wr >= 0.51 else
+                    T(f"Tu línea contra {bot.name(vs)} es difícil ({wr:.0%}): farmea seguro y no regales muertes. ",
+                      f"Your lane against {bot.name(vs)} is hard ({wr:.0%}): farm safely and don't give kills. ")
+                    if wr <= 0.48 else "")
+    if role:
+        keys.append({"k": "win", "t": T("Cómo ganas", "How you win"), "v": lane_txt + T(*WIN_CON[role])})
+    # cuando es mas fuerte tu campeon (win rate segun la duracion de la partida, op.gg)
+    try:
+        rates = {g["game_length"]: g["rate"] for g in (bot.stats.build(cid, pos) or {}).get("game_lengths") or []}
+    except Exception:
+        rates = {}
+    if len(rates) >= 3:
+        best = max(rates, key=rates.get)
+        label = {0: T("antes del minuto 25", "before minute 25"), 25: T("entre los minutos 25 y 30", "between minutes 25 and 30"),
+                 30: T("entre los minutos 30 y 35", "between minutes 30 and 35"), 35: T("entre los minutos 35 y 40", "between minutes 35 and 40"),
+                 40: T("después del minuto 40", "after minute 40")}.get(best, "")
+        early = best == 0 or (rates.get(0, 0) >= max(rates.values()) - 0.005)
+        tip = (T("Pelea por los objetivos pronto (dragones, larvas, heraldo) y cierra la partida rápido.",
+                 "Fight for early objectives (dragons, grubs, herald) and close the game fast.") if early else
+               T("No pasa nada si la línea va pareja: farmea, evita peleas malas y espera tus objetos.",
+                 "It's fine if lane is even: farm, avoid bad fights and wait for your items."))
+        keys.append({"k": "time", "t": T("Cuándo eres más fuerte", "When you're strongest"),
+                     "v": T(f"{bot.name(cid)} gana más {label} ({rates[best]:.1%}). ", f"{bot.name(cid)} wins most {label} ({rates[best]:.1%}). ") + tip})
+    # a quien vigilar: asesinos primero, luego el que mas gana en su linea
+    threat, why = None, None
+    ens = [e for e in enemies or [] if e]
+    if ens:
+        score = {}
+        try:
+            allc = {c["id"]: c for c in bot.stats.all_champions()}
+        except Exception:
+            allc = {}
+        for e in ens:
+            r = bot.champ_info(e)["roles"]
+            st = ((allc.get(e) or {}).get("average_stats") or {})
+            score[e] = st.get("win_rate", 0.5) + (0.05 if "assassin" in r[:1] else 0) + (0.02 if e == vs else 0)
+        threat = max(score, key=score.get)
+        role_t = next((r for r in bot.champ_info(threat)["roles"] if r in WATCH), None)
+        why = T(*WATCH[role_t]) if role_t else T("es el campeón enemigo más fuerte del parche.", "is the strongest enemy champion this patch.")
+        keys.append({"k": "watch", "t": T("A quién vigilar", "Who to watch"), "v": f"{bot.name(threat)} {why}", "id": threat})
+    if not keys:
+        return None
+    return {"champ": cid, "vs": vs, "keys": keys, "at": time.time()}
+
+
 # ---------------------------------------------------------------- pagina de estadisticas
-def stats_page(bot, progress):
+def stats_page(bot, progress, rivals=None):
     games = [g for g in bot.history if g["queue"] in RIFT_QUEUES and "k" in g]
-    out = {"games": len(games), "ranked": progress.view() if progress else []}
+    out = {"games": len(games), "ranked": progress.view(bot.cfg.get("meta_lp")) if progress else []}
+    try:
+        out["week"] = weekly_review(bot, progress, rivals)
+    except Exception:
+        out["week"] = None
     if not games:
         return out
     wins = sum(g["win"] for g in games)
@@ -361,11 +624,17 @@ class LiveGame:
         self.tip = None
         self.started = False
         self.game_time = 0
+        self.events_seen = set()   # EventID ya procesados
+        self.timers = {}           # objetivo -> {"at": segundo en que reaparece, "warned": bool, "who": equipo}
+        self.dragons = {}          # equipo -> dragones que lleva
 
     def view(self):
         if not self.started:
             return None
-        return {"alerts": self.alerts[-6:][::-1], "tip": self.tip, "time": self.game_time}
+        timers = [{"k": k, "at": round(v["at"]), "left": round(v["at"] - self.game_time), "who": v.get("who")}
+                  for k, v in self.timers.items() if v["at"] > self.game_time]
+        return {"alerts": self.alerts[-6:][::-1], "tip": self.tip, "time": self.game_time,
+                "timers": sorted(timers, key=lambda t: t["at"])}
 
     def poll(self, in_game):
         if not in_game:
@@ -440,6 +709,62 @@ class LiveGame:
                         f"{name(p)} va muy fuerte ({k}/{d}/{sc.get('assists', 0)}): no pelees contra él a solas.",
                         f"{name(p)} is very fed ({k}/{d}/{sc.get('assists', 0)}): don't fight them alone."))
         self.tip = self.next_item(my_cid, my_items, enemies, items)
+        if self.bot.cfg.get("temporizadores", True):
+            self.objectives(data, players, me, first)
+
+    OBJ_NAMES = {"dragon": ("El dragón", "Dragon"), "elder": ("El dragón ancestral", "Elder Dragon"),
+                 "baron": ("El Barón Nashor", "Baron Nashor")}
+
+    def objectives(self, data, players, me, first):
+        """Dragon, Baron y Heraldo: cuando caen se apunta su reaparicion y se avisa 1 minuto antes."""
+        team_of = {}
+        for p in players:
+            for k in ("riotIdGameName", "summonerName", "riotId"):
+                if p.get(k):
+                    team_of[p[k]] = p.get("team")
+                    team_of[p[k].split("#")[0]] = p.get("team")
+        mine = me.get("team")
+        for ev in (data.get("events") or {}).get("Events") or []:
+            eid = ev.get("EventID")
+            name = ev.get("EventName")
+            if eid in self.events_seen or name not in ("DragonKill", "BaronKill", "HeraldKill"):
+                continue
+            self.events_seen.add(eid)
+            t = ev.get("EventTime") or self.game_time
+            team = team_of.get(ev.get("KillerName") or "")
+            who = None if team is None else ("ally" if team == mine else "enemy")
+            us = T("tu equipo", "your team") if who == "ally" else T("el equipo enemigo", "the enemy team") if who == "enemy" else None
+            old = self.game_time - t > 60   # al abrir a mitad de partida: se apunta pero no se avisa
+            if name == "HeraldKill":
+                if not old:
+                    self.add_alert(None, None, T(f"Cayó el Heraldo{' para ' + us if us else ''}: no reaparece.",
+                                                 f"Rift Herald taken{' by ' + us if us else ''}: it doesn't respawn."))
+                continue
+            elder = (ev.get("DragonType") or "").lower() == "elder"
+            killed = "baron" if name == "BaronKill" else "elder" if elder else "dragon"
+            if name == "BaronKill":
+                key, wait = "baron", 360
+            elif elder:
+                key, wait = "elder", 360
+            else:
+                if team is not None:
+                    self.dragons[team] = self.dragons.get(team, 0) + 1
+                soul = any(n >= 4 for n in self.dragons.values())
+                key, wait = ("elder", 360) if soul else ("dragon", 300)
+            self.timers[key] = {"at": t + wait, "warned": False, "who": who}
+            if key == "elder":
+                self.timers.pop("dragon", None)   # con el alma ya no salen dragones normales
+            if not old:
+                what = T(*self.OBJ_NAMES[killed])
+                nxt = T("Reaparece", "It respawns") if key == killed else T(f"{T(*self.OBJ_NAMES[key])} aparece", f"{T(*self.OBJ_NAMES[key])} spawns")
+                self.add_alert(None, None, T(f"{what} cayó{' para ' + us if us else ''}. {nxt} en el minuto {mmss(t + wait)}.",
+                                             f"{what} taken{' by ' + us if us else ''}. {nxt} at {mmss(t + wait)}."))
+        for key, tm in self.timers.items():
+            left = tm["at"] - self.game_time
+            if not tm["warned"] and 0 < left <= 62:
+                tm["warned"] = True
+                self.add_alert(None, None, T(f"{T(*self.OBJ_NAMES[key])} reaparece en 1 minuto (minuto {mmss(tm['at'])}): prepara visión y ve con tu equipo.",
+                                             f"{T(*self.OBJ_NAMES[key])} respawns in 1 minute ({mmss(tm['at'])}): set up vision and group with your team."))
 
     def add_alert(self, cid, iid, text):
         self.alerts.append({"champ": cid, "item": iid, "text": text, "t": round(self.game_time)})

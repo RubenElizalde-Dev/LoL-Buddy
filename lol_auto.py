@@ -318,6 +318,12 @@ class AutoChampSelect:
         self.lp_pending = None        # clasificatoria recien jugada cuyo LP aun no aparece
         self.rc_notified = False
         self.progress = X.Progress(HERE)
+        self.rivals = X.Rivals(HERE)  # tu rival de linea en cada partida (contra quien pierdes tu)
+        self.rivals_busy = False
+        self.duo = None               # amigos en tu sala: {"members": [{puuid, id, name, pos}], "clash": linea}
+        self.lobby_next = 0
+        self.game_plan = None         # 3 claves para la partida (se muestra en la pantalla de carga)
+        self.plan_for = None
         self.live = X.LiveGame(self, log)
         LANG["code"] = cfg.get("idioma", "es")
         self.reset()
@@ -460,6 +466,9 @@ class AutoChampSelect:
             else:
                 self.history_dirty = False
                 self.lp_pending = None
+            if self.cfg.get("rivales_dificiles", True) and not self.rivals_busy:
+                self.rivals_busy = True
+                threading.Thread(target=self.fill_rivals, args=(puuid,), daemon=True).start()
             if first and stats:
                 log(T(f"Leí tu historial: {sum(v[1] for v in stats.values())} partidas recientes en la Grieta.",
                       f"Read your match history: {sum(v[1] for v in stats.values())} recent Summoner's Rift games."))
@@ -470,6 +479,74 @@ class AutoChampSelect:
                 log(T(f"No pude leer tu historial de partidas ({e}).", f"Couldn't read your match history ({e})."))
         finally:
             self.history_busy = False
+
+    def fill_rivals(self, puuid):
+        """Lee de fondo, poco a poco, contra quien jugaste cada partida (nunca durante la seleccion)."""
+        try:
+            while True:
+                if getattr(self, "last_phase", None) in ("ReadyCheck", "ChampSelect"):
+                    time.sleep(10)
+                    continue
+                if self.rivals.update(self.lcu, self.history, puuid, limit=5) < 5:
+                    break
+                time.sleep(1)
+        except Exception:
+            pass
+        finally:
+            self.rivals_busy = False
+
+    def rival_record(self, vs, opgg_pos=None):
+        """(victorias, partidas) tuyas contra ese rival de linea, o None si hay pocas."""
+        if not vs or not self.cfg.get("rivales_dificiles", True):
+            return None
+        w, g = self.rivals.record(opgg_pos).get(vs) or self.rivals.record().get(vs) or (0, 0)
+        return (w, g) if g >= 3 else None
+
+    # ---- duo: amigos en tu sala
+    def watch_lobby(self):
+        if time.time() < self.lobby_next:
+            return
+        self.lobby_next = time.time() + 3
+        lob = self.lcu.get("/lol-lobby/v2/lobby") or {}
+        me = lob.get("localMember") or {}
+        others = [m for m in lob.get("members") or [] if m.get("puuid") != me.get("puuid")]
+        if not others or not self.cfg.get("duo", True):
+            self.duo = None
+            return
+        members = [{"puuid": m.get("puuid"), "id": m.get("summonerId"),
+                    "name": m.get("gameName") or m.get("summonerName") or "?",
+                    "pos": LCU_TO_OPGG.get((m.get("firstPositionPreference") or "").upper())} for m in others]
+        mine = LCU_TO_OPGG.get((me.get("firstPositionPreference") or "").upper())
+        clash = next((m for m in members if mine and m["pos"] == mine), None)
+        self.duo = {"members": members, "clash": mine if clash else None, "clash_with": clash["name"] if clash else None}
+        key = (mine, clash["name"]) if clash else None
+        if key and key != getattr(self, "_clash_logged", None):
+            log(T(f"Tú y {clash['name']} eligieron la misma línea principal ({LANE_NAMES.get({v: k for k, v in LCU_TO_OPGG.items()}[mine], mine)}): "
+                  f"cambia una de las dos para no pisarse.",
+                  f"You and {clash['name']} picked the same main role ({mine}): change one so you don't overlap."))
+        self._clash_logged = key
+
+    def duo_in_select(self, s, cell):
+        """Tu amigo en la seleccion: (campeon que lleva o mira, su linea, su nombre) o None."""
+        if not self.duo:
+            return None
+        for m in self.duo["members"]:
+            p = next((p for p in s["myTeam"] if p["cellId"] != cell and (
+                (m["puuid"] and p.get("puuid") == m["puuid"]) or (m["id"] and p.get("summonerId") == m["id"]))), None)
+            if p:
+                return (p.get("championId") or p.get("championPickIntent") or 0,
+                        LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper()), m["name"])
+        return None
+
+    def make_plan(self, cid, opgg_pos, vs, enemies):
+        try:
+            plan = X.game_plan(self, cid, opgg_pos, vs, enemies)
+        except Exception as e:
+            log(f"No pude preparar el plan de partida: {e}")
+            plan = None
+        self.game_plan = plan
+        if plan:
+            log(T("Plan de partida: ", "Game plan: ") + " ".join(f"{k['t']}: {k['v']}" for k in plan["keys"]))
 
     def post_game(self, g):
         """Acaba de terminar una partida: resumen con un consejo y, si era clasificatoria, su LP."""
@@ -566,14 +643,31 @@ class AutoChampSelect:
         cid = (ctx.get("ally_lanes") or {}).get(other)
         return (cid, other) if cid else None
 
+    def partners(self, ctx):
+        """Con quien se busca sinergia: tu pareja de bot y tu amigo de la sala (duo).
+        [(campeon, su linea, nombre del amigo o None)]"""
+        out = []
+        part = self.partner(ctx)
+        if part:
+            out.append((part[0], part[1], None))
+        duo = ctx.get("duo")
+        if duo and duo[0] and duo[1] and duo[1] != ctx.get("opgg_pos") and self.cfg.get("duo", True):
+            if not any(p[0] == duo[0] for p in out):
+                out.append((duo[0], duo[1], duo[2]))
+            else:
+                out = [(duo[0], duo[1], duo[2])]
+        return out
+
     def adjustments(self, ctx, cands, table):
         """Ajustes al win rate de cada candidato (tu historial, tu equipo, tu pareja) y sus motivos."""
         needs = self.team_needs(ctx)
-        part = self.partner(ctx)
-        syn = {}
-        if part:
-            syn = {r["synergy_champion_id"]: r for r in self.stats.synergies(*part)
-                   if r.get("synergy_position") == ctx["opgg_pos"] and r.get("play", 0) >= 200}
+        syn = {}   # candidato -> (fila de op.gg, campeon del compañero, nombre del amigo)
+        for pc, plane, friend in self.partners(ctx):
+            for r in self.stats.synergies(pc, plane):
+                if r.get("synergy_position") == ctx["opgg_pos"] and r.get("play", 0) >= 200:
+                    c = r["synergy_champion_id"]
+                    if c not in syn or r["win"] / r["play"] > syn[c][0]["win"] / syn[c][0]["play"]:
+                        syn[c] = (r, pc, friend)
         adj, notes = {}, {}
         for c in cands:
             d, n = 0.0, []
@@ -586,14 +680,17 @@ class AutoChampSelect:
             cb, cn = self.comp_bonus(c, needs)
             d += cb
             n += cn
-            row = syn.get(c)
-            if row and c in table:
+            hit = syn.get(c)
+            if hit and c in table:
+                row, pc, friend = hit
                 together = smooth(row["win"], row["play"], 200)
                 sb = max(-0.02, min(0.02, (together - table[c].get("win_rate", 0.5)) * 0.5))
                 d += sb
                 if sb >= 0.004:
-                    n.append(T(f"combina bien con tu {self.name(part[0])} (ganan el {together:.1%} juntos)",
-                               f"pairs well with your {self.name(part[0])} ({together:.1%} win rate together)"))
+                    who = T(f"el {self.name(pc)} de {friend}", f"{friend}'s {self.name(pc)}") if friend else T(
+                        f"tu {self.name(pc)}", f"your {self.name(pc)}")
+                    n.append(T(f"combina bien con {who} (ganan el {together:.1%} juntos)",
+                               f"pairs well with {who} ({together:.1%} win rate together)"))
             adj[c], notes[c] = d, n
         return adj, notes
 
@@ -602,12 +699,17 @@ class AutoChampSelect:
         if not self.cfg.get("aviso_matchup", True) or not vs:
             return None
         row = next((r for r in self.stats.counters(cid, opgg_pos) if r.get("champion_id") == vs), None)
-        if not row or row.get("play", 0) < 100:
+        rec = self.rival_record(vs, opgg_pos)
+        mine_bad = rec and rec[0] / rec[1] <= 0.34
+        if (not row or row.get("play", 0) < 100) and not mine_bad:
             return None
-        wr = smooth(row["win"], row["play"], 100)
-        if wr >= self.cfg.get("matchup_dificil", 0.47):
+        wr = smooth(row["win"], row["play"], 100) if row and row.get("play", 0) >= 100 else 0.5
+        if wr >= self.cfg.get("matchup_dificil", 0.47) and not mine_bad:
             return None
         tips = []
+        if mine_bad:
+            tips.append(T(f"Tú le has ganado a {self.name(vs)} solo {rec[0]} de {rec[1]} veces: juega seguro y pide ayuda a tu jungla.",
+                          f"You've only beaten {self.name(vs)} {rec[0]} of {rec[1]} times: play safe and ask your jungler for help."))
         rv = self.champ_info(vs)
         if rv["dmg"] == "kMagic":
             tips.append(T("Su daño es mágico: compra resistencia mágica pronto (por ejemplo, Botas de Mercurio).",
@@ -629,11 +731,16 @@ class AutoChampSelect:
                               "Your champion is stronger early: look for an advantage before minute 25."))
         except Exception:
             pass
-        log(T(f"Matchup difícil: {self.name(cid)} solo le gana a {self.name(vs)} el {wr:.1%} de las veces. "
-              f"Consejos: {' '.join(tips)}",
-              f"Hard matchup: {self.name(cid)} only beats {self.name(vs)} {wr:.1%} of the time. "
-              f"Tips: {' '.join(tips)}"))
-        return {"vs": vs, "wr": wr, "tips": tips[:3]}
+        if row and row.get("play", 0) >= 100 and wr < self.cfg.get("matchup_dificil", 0.47):
+            log(T(f"Matchup difícil: {self.name(cid)} solo le gana a {self.name(vs)} el {wr:.1%} de las veces. "
+                  f"Consejos: {' '.join(tips)}",
+                  f"Hard matchup: {self.name(cid)} only beats {self.name(vs)} {wr:.1%} of the time. "
+                  f"Tips: {' '.join(tips)}"))
+        else:
+            wr = None
+            log(T(f"Rival difícil para ti: {self.name(vs)}. Consejos: {' '.join(tips)}",
+                  f"A hard opponent for you: {self.name(vs)}. Tips: {' '.join(tips)}"))
+        return {"vs": vs, "wr": wr, "tips": tips[:3], "mine": list(rec) if rec else None}
 
     # ---- ARAM: el mejor campeon entre el tuyo y el banco
     def aram(self, s, me):
@@ -818,6 +925,11 @@ class AutoChampSelect:
         elif phase == "ChampSelect":
             self.champ_select()
         else:
+            if phase in ("Lobby", "Matchmaking"):
+                try:
+                    self.watch_lobby()
+                except Exception:
+                    self.duo = None
             if self.done_actions or self.loadout_for:
                 log("Selección terminada. Listo para la siguiente partida.")
             view = self.view
@@ -828,6 +940,13 @@ class AutoChampSelect:
                     self.from_game()
                 except Exception as e:
                     log(f"No pude leer la partida en curso: {e}")
+                key = (view.get("pick"), view.get("vs"))
+                if key[0] and key != self.plan_for and self.cfg.get("plan_partida", True) and self.mode != "CHERRY" \
+                        and view.get("mode") not in ("ARAM", "KIWI", "CHERRY"):
+                    self.plan_for = key
+                    threading.Thread(target=self.make_plan, daemon=True, args=(
+                        key[0], view.get("lane") if view.get("lane") != "BLIND" else None, key[1],
+                        [e for e in view.get("enemies") or [] if e])).start()
 
     def from_game(self):
         """Si abres el programa (o se reconecta) con la partida ya empezada: lee los equipos de la
@@ -888,6 +1007,7 @@ class AutoChampSelect:
         if not self.announced:
             log(f"Empezó la selección de campeón. Tu línea: {LANE_NAMES.get(pos, 'sin línea (blind)')}.")
             self.announced = True
+            self.game_plan = self.plan_for = None
 
         if self.mode is None:
             try:
@@ -963,7 +1083,9 @@ class AutoChampSelect:
             c = p.get("championId") or p.get("championPickIntent") or 0
             if p["cellId"] != cell and lane and c:
                 ally_lanes[lane] = c
-        ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken,
+        duo = self.duo_in_select(s, cell)
+        self.view["duo"] = {"champ": duo[0], "lane": duo[1], "name": duo[2]} if duo else None
+        ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken, duo=duo,
                    ally_intent=ally_intent, enemies=enemies, allies=allies, ally_lanes=ally_lanes)
         self.prefetch_counters(enemies)
         self.prefetch_extra(ctx)
@@ -1149,6 +1271,17 @@ class AutoChampSelect:
             return
         rates = dict(candidates)
         options = [(c, f"lo banean en el {r:.0%} de las partidas") for c, r in candidates[:3]]
+        # El rival de linea contra el que mas pierdes TU va primero (si se puede banear)
+        if self.cfg.get("rivales_dificiles", True) and ctx["opgg_pos"]:
+            all_rates = dict(ranking)
+            for c, w, g in self.rivals.nemesis(ctx["opgg_pos"]):
+                if (not bannable or c in bannable) and c not in protect and c not in self.failed_bans:
+                    rates[c] = all_rates.get(c, 0.0)
+                    options = [(c, f"tú solo le ganaste {w} de {g} partidas")] + [o for o in options if o[0] != c][:2]
+                    if candidates[0][0] != c:
+                        candidates = [(c, rates[c])] + [x for x in candidates if x[0] != c]
+                        where = "contra el que más pierdes tú"
+                    break
         st = self.offer_state
         if st and st["kind"] == "ban" and st["action"] == action["id"] and st["picked"] and st["picked"] not in rates:
             st = None   # tu eleccion ya no se puede banear: se muestran opciones nuevas
@@ -1162,7 +1295,8 @@ class AutoChampSelect:
             self.attempts[action["id"]] = 1
         if self.complete(action["id"], cid):
             mine = self.offer_state and self.offer_state.get("picked") == cid and cid != candidates[0][0]
-            why = "lo elegiste tú" if mine else f"es el más baneado {where}"
+            why = "lo elegiste tú" if mine else ("es el rival contra el que más pierdes tú" if where.startswith("contra")
+                                                 else f"es el más baneado {where}")
             log(f"Baneé a {self.name(cid)}: {why} (lo banean en el {rate:.0%} de las partidas).")
             self.view.update(ban=cid, ban_rate=rate)
             self.end_offer()
@@ -1220,6 +1354,17 @@ class AutoChampSelect:
                 return c, T(f"es el mejor de Arena: queda entre los 4 primeros el {v:.1%} de las veces",
                             f"best Arena pick: finishes top 4 {v:.1%} of the time")
         if not opgg_pos:  # blind / sin linea: primer main disponible
+            duo = ctx.get("duo")
+            if duo and duo[0] and mains and self.cfg.get("duo", True):
+                # que no se pisen las lineas: un main de otra linea que la del campeon de tu amigo
+                try:
+                    taken_lane = self.stats.main_position(duo[0])
+                    free = [m for m in mains if self.stats.main_position(m) != taken_lane]
+                    if free and free[0] != mains[0]:
+                        return free[0], T(f"es tu main y no choca con la línea de {duo[2]} ({self.name(duo[0])})",
+                                          f"it's your main and doesn't overlap with {duo[2]}'s lane ({self.name(duo[0])})")
+                except Exception:
+                    pass
             if mains:
                 return mains[0], "es tu main (partida sin líneas)"
             # Sin mains: el mejor campeon del momento (win rate general del parche).
@@ -1279,6 +1424,11 @@ class AutoChampSelect:
             scores[c] += adj.get(c, 0.0)
         extra = lambda c: (", y " + ", y ".join(notes[c]) if LANG["code"] != "en" else ", and " + ", and ".join(notes[c]))             if notes.get(c) else ""
         good = self.cfg.get("main_winrate_minimo", 0.49)
+        rec = self.rival_record(vs, opgg_pos)
+        if rec and rec[0] / rec[1] <= 0.4:
+            # pierdes mucho contra este rival: se exige mas a tus mains y se prefiere un counter claro
+            good += 0.01
+            vs_txt += T(f" (tú le ganaste {rec[0]} de {rec[1]})", f" (you beat them {rec[0]} of {rec[1]})")
         main_scores = [(scores[m], m) for m in mains if m in scores]
         if main_scores:
             sc, m = max(main_scores)

@@ -237,15 +237,22 @@ function render() {
   const g = ST.game && ["GameStart", "InProgress"].includes(ST.phase) ? ST.game : null;
   const gameCard = g ? `<div class="champ"><img src="${img(g.pick)}" alt=""><div><div class="big">${esc(g.pick_name)}</div>
       ${g.vs_name ? `<div class="vs">${L("contra","vs")} <b>${esc(g.vs_name)}</b></div>` : ""}</div></div>` : "";
+  const early = !ST.live || (ST.live.time || 0) < 150;
+  const planCard = g && g.plan && early ? `<div class="card"><h3>${L("Plan de partida","Game plan")}</h3><ul class="tips">${g.plan.map(k =>
+      `<li><b>${esc(k.t)}:</b> ${esc(k.v)}</li>`).join("")}</ul></div>` : "";
+  const OBJ = {dragon: L("Dragón","Dragon"), elder: L("Dragón ancestral","Elder Dragon"), baron: L("Barón","Baron")};
+  const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const timers = ST.live && (ST.live.timers || []).length ? `<p>${ST.live.timers.map(t => `${OBJ[t.k] || t.k} <b>${mmss(t.at)}</b>`).join(" · ")}</p>` : "";
   if (ST.phase === "ChampSelect") h += renderSelect();
   else if (ST.phase === "InProgress" && ST.live) {
-    h += `<div class="card"><h2>${phaseText(ST.phase)}</h2>${gameCard}${ST.live.tip ? `<p>${L("Siguiente objeto","Next item")}: <b>${esc(ST.live.tip)}</b></p>` : ""}
+    h += `<div class="card"><h2>${phaseText(ST.phase)}</h2>${gameCard}${timers}${ST.live.tip ? `<p>${L("Siguiente objeto","Next item")}: <b>${esc(ST.live.tip)}</b></p>` : ""}
       ${(ST.live.alerts || []).length ? `<ul class="tips">${ST.live.alerts.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}</div>`;
   } else {
     h += `<div class="card"><p class="muted">${L("Estado","Status")}</p><div class="big">${phaseText(ST.phase)}</div>${gameCard}
       <p>${ST.phase === "GameStart" ? L("¡Corre a la PC!","Head to your PC!") : ST.phase === "Matchmaking" ? L("Te aviso en cuanto aparezca la partida.","I'll notify you as soon as a match pops.")
         : ST.phase === "ReadyCheck" ? L("Aceptándola…","Accepting it…") : L("Puedes dejar el celular: te aviso cuando pase algo.","You can put your phone away: I'll notify you when something happens.")}</p></div>`;
   }
+  h += planCard;
   main.innerHTML = h;
   main.querySelectorAll("[data-c]").forEach(b => b.onclick = () => choose(Number(b.dataset.c)));
 }
@@ -277,7 +284,7 @@ function renderSelect() {
   if (ST.ban_name) h += `<p class="muted">${L("Baneé a","I banned")} ${esc(ST.ban_name)}</p>`;
   h += `</div>`;
   if (ST.warning && (ST.warning.tips || []).length) {
-    h += `<div class="card warn"><h3>${L("Matchup difícil","Hard matchup")} · ${Math.round(ST.warning.wr * 1000) / 10}%</h3>
+    h += `<div class="card warn"><h3>${L("Matchup difícil","Hard matchup")}${ST.warning.wr != null ? " · " + Math.round(ST.warning.wr * 1000) / 10 + "%" : ""}</h3>
       <ul class="tips">${ST.warning.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
   }
   return h;

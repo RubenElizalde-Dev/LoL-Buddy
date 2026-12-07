@@ -27,10 +27,11 @@ if sys.stderr is None:
 
 import lol_auto as L
 import preflight
+import remote
 import simular
 import updater
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -53,6 +54,7 @@ DEFAULT_CONFIG = {
     "historial_propio": True, "composicion_equipo": True, "sinergia": True, "aviso_matchup": True,
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
+    "movil": False, "movil_segundos": 25,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -65,6 +67,7 @@ EDITABLE = {
     "historial_propio": bool, "composicion_equipo": bool, "sinergia": bool, "aviso_matchup": bool,
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
+    "movil": bool, "movil_segundos": float,
 }
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
@@ -93,6 +96,8 @@ class App:
         self.bye_at = None      # la ventana aviso que se cerro
         self.lock = threading.Lock()
         self.setup = preflight.LeagueSetup()
+        self.remote = remote.Remote(self)          # controlar desde el celular
+        self.remote.apply(self.cfg.get("movil", False))
 
     # ------------------------------------------------------------ conexion y bucle
     def try_connect(self):
@@ -112,6 +117,7 @@ class App:
                          "icon": f"/lol-game-data/assets/v1/profile-icons/{me.get('profileIconId', 1)}.jpg",
                          "level": me.get("summonerLevel")}
         self.bot = L.AutoChampSelect(lcu, self.cfg)
+        self.bot.phone_ready = self.remote.ready
         self.bot.load_champions()
         self.load_static()
         L.log(f"Conectado al cliente como {self.summoner['name']}.")
@@ -224,6 +230,7 @@ class App:
             "live": self.bot.live.view() if self.bot and self.phase == "InProgress" else None,
             "history_at": self.bot.history_at if self.bot else 0,
             "setup": self.setup.state(),
+            "movil": self.remote.view(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
         }
 
@@ -265,6 +272,10 @@ class App:
             if "idioma" in changes:
                 self.cfg["idioma"] = "en" if changes["idioma"] == "en" else "es"
                 L.LANG["code"] = self.cfg["idioma"]
+            if "movil_segundos" in changes:
+                self.cfg["movil_segundos"] = min(28.0, max(10.0, self.cfg["movil_segundos"]))
+            if "movil" in changes:
+                self.remote.apply(self.cfg["movil"])
             if "aviso_descanso" in changes and self.bot:
                 self.bot.check_rest()
             if "rango_estadisticas" in changes and self.bot:
@@ -336,6 +347,7 @@ class App:
                 fake = simular.FakeLCU(self.lcu, lane)
                 self.sim_fake = fake
                 bot = L.AutoChampSelect(fake, cfg)
+                bot.phone_ready = self.remote.ready
                 fake.stats = bot.stats
                 bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
                 # tu historial ya leido (la simulacion no lo vuelve a leer)
@@ -457,6 +469,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(APP.stats_page())
             if u.path == "/api/suggestions":
                 return self.json(APP.suggestions())
+            if u.path == "/api/movil":
+                return self.json(APP.remote.view(with_qr=True))
             if u.path == "/asset":
                 p = (q.get("p") or [""])[0]
                 item = APP.asset(p)
@@ -501,13 +515,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": ok})
             if self.path == "/api/quit":   # se abrio otra version de LoL Buddy y toma su lugar
                 L.log("Se abrió otra versión de LoL Buddy; esta se cierra.")
-                threading.Timer(0.3, lambda: os._exit(0)).start()
+                threading.Timer(0.3, lambda: (APP.remote.stop_tunnel(), os._exit(0))).start()
                 return self.json({"ok": True})
             if self.path == "/api/bye":   # la ventana se esta cerrando (o recargando)
                 APP.bye_at = time.time()
                 return self.json({"ok": True})
             if self.path == "/api/runes":   # guardar u olvidar tus propias runas de un campeon
                 return self.json(APP.own_runes(data))
+            if self.path == "/api/movil":   # desvincular celulares o mandar un aviso de prueba
+                if data.get("action") == "unlink":
+                    APP.remote.unlink_all()
+                elif data.get("action") == "test":
+                    APP.remote.push("LoL Buddy", remote.T("Así te llegarán los avisos.", "This is how notifications will look."), "lb-test")
+                return self.json(APP.remote.view(with_qr=True))
             if self.path == "/api/simulate":
                 return self.json({"ok": APP.simulate(data.get("lane", "mid"))})
             self.send(404, b"{}")
@@ -675,6 +695,7 @@ def open_window(url):
 
 def quit_closed():
     L.log("Ventana cerrada. Adios.")
+    APP.remote.stop_tunnel()
     os._exit(0)
 
 
@@ -689,10 +710,10 @@ def watchdog():
         if bye and (APP.last_poll or 0) < bye and time.time() - bye > 4:
             quit_closed()
         if APP.last_poll and time.time() - APP.last_poll > 150:
-            L.log("Ventana cerrada. Adios.")
-            os._exit(0)
+            quit_closed()
         # Reiniciado tras actualizar sin abrir ventana: si la ventana anterior ya no existe, se cierra.
         if UPDATED_FROM and not APP.last_poll and time.time() - started > 90:
+            APP.remote.stop_tunnel()
             os._exit(0)
 
 
@@ -710,6 +731,7 @@ def update_now(found):
     args = [a for a in sys.argv[1:] if not a.startswith("--updated-from=")] + [f"--updated-from={VERSION}"]
     if "--no-window" not in args:
         args.append("--no-window")  # la ventana que ya tienes abierta se conecta sola a la nueva
+    APP.remote.stop_tunnel()
     SERVER.shutdown()       # para el servidor limpiamente (libera el puerto para la version nueva)
     SERVER.server_close()
     updater.restart(args)

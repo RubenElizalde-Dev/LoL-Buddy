@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LoL Buddy">
+<meta name="referrer" content="no-referrer">
+<title>LoL Buddy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-256.png">
+<link rel="apple-touch-icon" href="icon-256.png">
+<style>
+:root{--bg:#05080f;--panel:#0e1526;--panel2:#141e34;--line:rgba(200,170,110,.22);--line2:rgba(200,170,110,.5);
+  --gold:#c8aa6e;--gold-hi:#f0e6d2;--teal:#0ac8b9;--red:#e84057;--green:#3ddc97;--text:#e8e2d4;--muted:#8a94a8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px);
+  background:radial-gradient(120% 60% at 50% 0%,#12203d 0%,var(--bg) 60%)}
+header{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+header img{width:36px;height:36px;border-radius:9px}
+header b{font-size:18px;color:var(--gold-hi);letter-spacing:.3px}
+header small{display:block;color:var(--muted);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);margin-left:auto;flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}.dot.off{background:var(--red)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:20px;color:var(--gold-hi)}
+.card p{margin:4px 0;color:var(--muted)}
+.big{font-size:26px;font-weight:700;color:var(--gold-hi);margin:2px 0 6px}
+.lane{display:inline-block;padding:3px 10px;border-radius:99px;border:1px solid var(--line2);color:var(--gold);font-size:13px;font-weight:600;margin-bottom:8px}
+.bar{height:6px;border-radius:9px;background:#1d2840;overflow:hidden;margin:10px 0 14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));transition:width .9s linear}
+.bar.low i{background:var(--red)}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;transition:transform .1s,border-color .2s}
+.opt:active{transform:scale(.98)}
+.opt img{width:58px;height:58px;border-radius:10px;flex:none;background:#000}
+.opt b{display:block;font-size:17px;color:var(--gold-hi)}
+.opt small{display:block;color:var(--muted);font-size:13px}
+.opt .tag{margin-left:auto;font-size:11px;color:var(--teal);border:1px solid var(--teal);border-radius:99px;padding:2px 7px;flex:none}
+.opt.sel{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.opt.dim{opacity:.35}
+.opts.ban .opt img{filter:grayscale(.2)}
+.champ{display:flex;align-items:center;gap:12px;margin:8px 0}
+.champ img{width:64px;height:64px;border-radius:12px}
+.vs{color:var(--muted);font-size:13px}
+.tips{margin:10px 0 0;padding-left:18px;color:var(--text)}
+.tips li{margin:4px 0}
+.warn{border-color:rgba(232,64,87,.5)}
+.warn h3{margin:0 0 4px;color:var(--red);font-size:15px}
+button.main{width:100%;padding:13px;border-radius:12px;border:0;background:linear-gradient(180deg,#e2c68a,var(--gold));color:#1a1408;
+  font:600 16px system-ui,sans-serif;cursor:pointer}
+button.ghost{background:none;border:1px solid var(--line);color:var(--muted);padding:9px 12px;border-radius:10px;font:inherit;font-size:13px;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.steps{margin:8px 0 0;padding-left:20px}.steps li{margin:6px 0}
+.muted{color:var(--muted)}
+.ok{color:var(--green)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--gold);border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-256.png" alt="">
+  <div><b>LoL Buddy</b><small id="sub"></small></div>
+  <span class="dot" id="dot"></span>
+</header>
+<div id="notif"></div>
+<div id="main"></div>
+<div id="foot" class="row hide">
+  <button class="ghost" id="testBtn"></button>
+  <button class="ghost" id="unlinkBtn"></button>
+</div>
+<script>
+"use strict";
+let CFG = {}, ST = null, LAST_OK = 0, FAILS = 0, CHOSEN = null, TIMER = null, RECV = 0, BUSY = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const lang = () => (ST && ST.lang) || CFG.l || ((navigator.language || "es").startsWith("es") ? "es" : "en");
+const L = (es, en) => lang() === "en" ? en : es;
+const img = id => `https://cdn.communitydragon.org/latest/champion/${Number(id)}/square`;
+const LANES = () => ({TOP:"Top", JUNGLE:L("Jungla","Jungle"), MID:"Mid", ADC:"ADC", SUPPORT:"Support"});
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+// ---------- la configuracion (direccion de tu PC y clave) vive en la cache, para que el aviso pueda actualizarla
+async function loadCfg() {
+  try { const r = await (await caches.open("lb")).match("cfg"); if (r) CFG = await r.json(); } catch (e) {}
+  if (!CFG.u) { try { CFG = JSON.parse(localStorage.getItem("lb") || "{}"); } catch (e) {} }
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("u") && h.get("k")) {
+    CFG = {u: h.get("u"), k: h.get("k"), l: h.get("l") || CFG.l, at: Date.now()};
+    history.replaceState(null, "", location.pathname);   // la clave no se queda en la barra ni en el historial
+    await saveCfg();
+  }
+}
+async function saveCfg() {
+  localStorage.setItem("lb", JSON.stringify(CFG));
+  try { await (await caches.open("lb")).put("cfg", new Response(JSON.stringify(CFG))); } catch (e) {}
+}
+
+async function api(path, body) {
+  const r = await fetch(CFG.u + path, {method: body ? "POST" : "GET", cache: "no-store",
+    headers: {"X-LB-Key": CFG.k, ...(body ? {"Content-Type": "application/json"} : {})},
+    body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 403) throw Object.assign(new Error("key"), {key: true});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+// ---------- notificaciones
+async function swReg() {
+  if (!("serviceWorker" in navigator)) return null;
+  return navigator.serviceWorker.register("sw.js");
+}
+async function subscribed() {
+  try { const reg = await navigator.serviceWorker.ready; return !!(await reg.pushManager.getSubscription()); } catch (e) { return false; }
+}
+function b64uToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4);
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+function phoneName() {
+  const ua = navigator.userAgent;
+  return /iphone/i.test(ua) ? "iPhone" : /ipad/i.test(ua) ? "iPad" : /android/i.test(ua) ? "Android" : L("Navegador", "Browser");
+}
+async function enablePush() {
+  const btn = $("pushBtn"); if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spin"></span>${L("Activando…","Turning on…")}`; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") throw new Error(L("No diste permiso para las notificaciones. Actívalo en los ajustes del celular para este sitio.",
+                                               "Notifications weren't allowed. Turn them on for this site in your phone settings."));
+    const info = await api("/r/info");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) { const old = sub.options && sub.options.applicationServerKey; if (old && btoa(String.fromCharCode(...new Uint8Array(old))).replace(/=+$/,"") !== btoa(String.fromCharCode(...b64uToBytes(info.vapid))).replace(/=+$/,"")) { await sub.unsubscribe(); sub = null; } }
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToBytes(info.vapid)});
+    const r = await api("/r/subscribe", {sub: sub.toJSON(), name: phoneName()});
+    if (!r.ok) throw new Error(L("Tu PC no aceptó este celular.", "Your PC didn't accept this phone."));
+    CFG.pushed = true; await saveCfg();
+    await api("/r/test", {});
+  } catch (e) {
+    alert(e.key ? L("La clave ya no es válida: vuelve a escanear el QR en LoL Buddy.", "The key is no longer valid: scan the QR code in LoL Buddy again.")
+                : (e.message || String(e)));
+  }
+  renderNotif();
+}
+async function renderNotif() {
+  const box = $("notif");
+  if (!CFG.u) { box.innerHTML = ""; return; }
+  if (isIOS && !standalone) {
+    box.innerHTML = `<div class="card"><h2>${L("Instálala para recibir avisos","Install it to get notifications")}</h2>
+      <ol class="steps"><li>${L("Toca <b>Compartir</b> (el cuadro con la flecha ↑) abajo en Safari.","Tap <b>Share</b> (the square with the ↑ arrow) in Safari.")}</li>
+      <li>${L("Elige <b>Agregar a inicio</b>.","Choose <b>Add to Home Screen</b>.")}</li>
+      <li>${L("Abre <b>LoL Buddy</b> desde tu pantalla de inicio y activa los avisos.","Open <b>LoL Buddy</b> from your home screen and turn on notifications.")}</li></ol>
+      <p>${L("Necesitas iOS 16.4 o más nuevo.","You need iOS 16.4 or newer.")}</p></div>`;
+    return;
+  }
+  if (!("PushManager" in window) || !("Notification" in window)) {
+    box.innerHTML = `<div class="card"><p>${L("Este navegador no permite avisos. En Android usa Chrome; en iPhone, Safari.","This browser can't show notifications. Use Chrome on Android or Safari on iPhone.")}</p></div>`;
+    return;
+  }
+  if (Notification.permission === "granted" && await subscribed() && CFG.pushed) { box.innerHTML = ""; $("foot").classList.remove("hide"); return; }
+  box.innerHTML = `<div class="card"><h2>${L("Activa los avisos","Turn on notifications")}</h2>
+    <p>${L("Te aviso cuando encuentre partida y cuando te toque elegir, aunque tengas el celular bloqueado.",
+           "I'll notify you when a match is found and when it's your turn to choose, even with your phone locked.")}</p>
+    <div class="row"><button class="main" id="pushBtn">${L("Activar avisos","Turn on notifications")}</button></div></div>`;
+  $("pushBtn").onclick = enablePush;
+}
+
+// ---------- estado de la PC
+async function poll() {
+  clearTimeout(TIMER);
+  if (!CFG.u) return render();
+  try {
+    ST = await api("/r/state");
+    RECV = Date.now(); LAST_OK = Date.now(); FAILS = 0;
+  } catch (e) {
+    FAILS++;
+    if (e.key) { ST = {badkey: true}; }
+    else if (FAILS >= 2) ST = null;
+    await loadCfgFromCache();   // pudo llegar un aviso con la direccion nueva de tu PC
+  }
+  render();
+  const fast = ST && ["ChampSelect", "ReadyCheck"].includes(ST.phase);
+  if (document.visibilityState === "visible") TIMER = setTimeout(poll, fast ? 1000 : 3000);
+}
+async function loadCfgFromCache() {
+  try { const r = await (await caches.open("lb")).match("cfg"); if (r) { const c = await r.json(); if (c.u && c.u !== CFG.u) CFG = {...CFG, ...c}; } } catch (e) {}
+}
+
+function phaseText(p) {
+  return ({Lobby: L("En el lobby", "In the lobby"), Matchmaking: L("Buscando partida…", "Finding a match…"),
+    ReadyCheck: L("¡Partida encontrada!", "Match found!"), GameStart: L("La partida está cargando", "The game is loading"),
+    InProgress: L("En partida", "In game"), WaitingForStats: L("Partida terminada", "Game over"),
+    PreEndOfGame: L("Partida terminada", "Game over"), EndOfGame: L("Partida terminada", "Game over"),
+    Reconnect: L("Reconectando a la partida", "Reconnecting to the game")})[p] || L("Sin actividad", "Idle");
+}
+
+function render() {
+  document.documentElement.lang = lang();
+  $("testBtn").textContent = L("Probar aviso", "Test notification");
+  $("unlinkBtn").textContent = L("Desvincular este celular", "Unlink this phone");
+  const main = $("main"), dot = $("dot");
+  if (!CFG.u) {
+    dot.className = "dot"; $("sub").textContent = "";
+    main.innerHTML = `<div class="card"><h2>${L("Vincula tu celular","Link your phone")}</h2>
+      <ol class="steps"><li>${L("En tu PC abre <b>LoL Buddy → Ajustes</b>.","On your PC open <b>LoL Buddy → Settings</b>.")}</li>
+      <li>${L("Activa <b>Controlar desde el celular</b>.","Turn on <b>Control from your phone</b>.")}</li>
+      <li>${L("Escanea el QR con la cámara de este celular.","Scan the QR code with this phone's camera.")}</li></ol></div>`;
+    return;
+  }
+  if (ST && ST.badkey) {
+    dot.className = "dot off";
+    main.innerHTML = `<div class="card"><h2>${L("Este celular fue desvinculado","This phone was unlinked")}</h2>
+      <p>${L("Vuelve a escanear el QR en LoL Buddy → Ajustes.","Scan the QR code again in LoL Buddy → Settings.")}</p></div>`;
+    return;
+  }
+  if (!ST) {
+    dot.className = "dot off"; $("sub").textContent = L("Sin conexión con tu PC", "Can't reach your PC");
+    main.innerHTML = `<div class="card"><h2>${L("No encuentro tu PC","Can't find your PC")}</h2>
+      <p>${L("Revisa que LoL Buddy esté abierto en tu PC. Si lo reiniciaste, su dirección cambió: te llega la nueva con el próximo aviso, o vuelve a escanear el QR.",
+             "Make sure LoL Buddy is open on your PC. If it restarted, its address changed: the next notification brings the new one, or scan the QR code again.")}</p>
+      <p class="muted"><span class="spin"></span>${L("Reintentando…","Retrying…")}</p></div>`;
+    return;
+  }
+  dot.className = "dot on";
+  $("sub").textContent = (ST.summoner ? ST.summoner + " · " : "") + (ST.simulation ? L("Simulación", "Simulation") : L("Conectado", "Connected"));
+  if (!ST.connected) { main.innerHTML = `<div class="card"><h2>${L("Cliente de LoL cerrado","LoL client closed")}</h2><p>${L("LoL Buddy está abierto, pero el cliente de League no.","LoL Buddy is open, but the League client isn't.")}</p></div>`; return; }
+  let h = "";
+  if (!ST.running) h += `<div class="card warn"><h3>${L("LoL Buddy está en pausa","LoL Buddy is paused")}</h3><p>${L("No hará nada en el cliente hasta que lo actives en la PC.","It won't do anything in the client until you turn it back on at the PC.")}</p></div>`;
+  const g = ST.game && ["GameStart", "InProgress"].includes(ST.phase) ? ST.game : null;
+  const gameCard = g ? `<div class="champ"><img src="${img(g.pick)}" alt=""><div><div class="big">${esc(g.pick_name)}</div>
+      ${g.vs_name ? `<div class="vs">${L("contra","vs")} <b>${esc(g.vs_name)}</b></div>` : ""}</div></div>` : "";
+  if (ST.phase === "ChampSelect") h += renderSelect();
+  else if (ST.phase === "InProgress" && ST.live) {
+    h += `<div class="card"><h2>${phaseText(ST.phase)}</h2>${gameCard}${ST.live.tip ? `<p>${L("Siguiente objeto","Next item")}: <b>${esc(ST.live.tip)}</b></p>` : ""}
+      ${(ST.live.alerts || []).length ? `<ul class="tips">${ST.live.alerts.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}</div>`;
+  } else {
+    h += `<div class="card"><p class="muted">${L("Estado","Status")}</p><div class="big">${phaseText(ST.phase)}</div>${gameCard}
+      <p>${ST.phase === "GameStart" ? L("¡Corre a la PC!","Head to your PC!") : ST.phase === "Matchmaking" ? L("Te aviso en cuanto aparezca la partida.","I'll notify you as soon as a match pops.")
+        : ST.phase === "ReadyCheck" ? L("Aceptándola…","Accepting it…") : L("Puedes dejar el celular: te aviso cuando pase algo.","You can put your phone away: I'll notify you when something happens.")}</p></div>`;
+  }
+  main.innerHTML = h;
+  main.querySelectorAll("[data-c]").forEach(b => b.onclick = () => choose(Number(b.dataset.c)));
+}
+
+function renderSelect() {
+  const lanes = LANES(), ch = ST.choice;
+  let h = `<div class="card"><span class="lane">${ST.mode === "ARAM" ? "ARAM" : esc(lanes[ST.lane] || L("A ciegas","Blind"))}</span>`;
+  if (ch) {
+    const left = Math.max(0, (ch.left || 0) - (Date.now() - RECV) / 1000);
+    const picked = ch.picked || CHOSEN;
+    h += `<h2>${ch.kind === "ban" ? L("Elige tu baneo","Choose your ban") : L("Elige tu campeón","Choose your champion")}</h2>`;
+    if (!picked) h += `<p>${L(`Tienes ${Math.ceil(left)} s. Si no eliges, tomo la primera.`, `${Math.ceil(left)}s left. If you don't choose, I'll take the first one.`)}</p>
+      <div class="bar ${left < 6 ? "low" : ""}"><i style="width:${Math.min(100, left / (ch.seconds || 1) * 100)}%"></i></div>`;
+    else h += `<p class="ok">${ch.auto ? L("No elegiste a tiempo: tomé la mejor opción.","You didn't choose in time: I took the best option.") : L("¡Listo! Lo hago en el cliente.","Done! Doing it in the client.")}</p>`;
+    h += `<div class="opts ${ch.kind}">` + ch.options.map((o, i) =>
+      `<button class="opt ${picked === o.id ? "sel" : picked ? "dim" : ""}" data-c="${o.id}" ${picked ? "disabled" : ""}>
+        <img src="${img(o.id)}" alt="" loading="eager"><div><b>${esc(o.name)}</b><small>${esc(o.why || "")}</small></div>
+        ${i === 0 ? `<span class="tag">${L("Mejor","Best")}</span>` : ""}</button>`).join("") + `</div></div>`;
+    return h;
+  }
+  CHOSEN = null;
+  if (ST.pick) {
+    h += `<div class="champ"><img src="${img(ST.pick)}" alt=""><div><div class="big">${esc(ST.pick_name)}</div>
+      ${ST.vs_name ? `<div class="vs">${L("contra","vs")} <b>${esc(ST.vs_name)}</b></div>` : ""}</div></div>
+      ${ST.reason ? `<p>${esc(ST.reason)}</p>` : ""}`;
+  } else {
+    h += `<h2>${L("Selección de campeones","Champ select")}</h2><p>${L("Te aviso cuando te toque elegir.","I'll notify you when it's your turn to choose.")}</p>`;
+  }
+  if (ST.ban_name) h += `<p class="muted">${L("Baneé a","I banned")} ${esc(ST.ban_name)}</p>`;
+  h += `</div>`;
+  if (ST.warning && (ST.warning.tips || []).length) {
+    h += `<div class="card warn"><h3>${L("Matchup difícil","Hard matchup")} · ${Math.round(ST.warning.wr * 1000) / 10}%</h3>
+      <ul class="tips">${ST.warning.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
+  }
+  return h;
+}
+
+async function choose(id) {
+  if (BUSY || CHOSEN) return;
+  BUSY = true; CHOSEN = id; render();
+  if (navigator.vibrate) navigator.vibrate(30);
+  try {
+    const r = await api("/r/choose", {id});
+    if (!r.ok) { CHOSEN = null; alert(L("Ya no se puede elegir (se acabó el tiempo o el turno).","It's too late to choose (time or turn is over).")); }
+  } catch (e) { CHOSEN = null; alert(L("No pude llegar a tu PC. Inténtalo otra vez.","Couldn't reach your PC. Try again.")); }
+  BUSY = false; poll();
+}
+
+$("testBtn").onclick = async () => { try { await api("/r/test", {}); } catch (e) { alert(L("No pude llegar a tu PC.","Couldn't reach your PC.")); } };
+$("unlinkBtn").onclick = async () => {
+  if (!confirm(L("¿Desvincular este celular? Dejarán de llegarte avisos.","Unlink this phone? You'll stop getting notifications."))) return;
+  try {
+    const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+    if (sub) { try { await api("/r/unsubscribe", {endpoint: sub.endpoint}); } catch (e) {} await sub.unsubscribe(); }
+  } catch (e) {}
+  CFG = {}; localStorage.removeItem("lb"); try { await caches.delete("lb"); } catch (e) {}
+  ST = null; $("foot").classList.add("hide"); renderNotif(); render();
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { loadCfgFromCache().then(poll); } });
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ev => {
+  if (ev.data && ev.data.type === "push") { loadCfgFromCache().then(poll); }
+});
+setInterval(() => { if (ST && ST.choice && !ST.choice.picked) render(); }, 1000);   // cuenta atras fluida
+
+(async () => {
+  await loadCfg();
+  try { await swReg(); } catch (e) {}
+  render(); renderNotif(); poll();
+})();
+</script>
+</body>
+</html>

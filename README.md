@@ -21,6 +21,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Estadísticas**: pestaña con tu rango y LP de Solo/Dúo y Flexible, cuánto LP ganas y pierdes de media, cuántas partidas te faltan para subir de división a tu ritmo, tus últimas partidas, tu win rate por campeón y por línea, tu racha y la tendencia. El LP se guarda en `progreso.json` (junto a `config.json`).
 - **Ayuda en partida** (API oficial de Riot *Live Client Data*, solo información): te avisa cuando un enemigo compra un objeto clave (Zhonya, Ángel de la Guarda, Fajín de Mercurio, Velo...) o va muy fuerte, y te recomienda tu próximo objeto según cómo va la partida (anticuración, resistencias, penetración o el siguiente de tu set). LoL Buddy no juega por ti.
 - **Notificación de Windows** (o de Mac) cuando se encuentra partida.
+- **Controlar desde el celular**: actívalo en Ajustes y escanea el QR. Te llega un aviso al celular (aunque esté bloqueado) cuando se encuentra partida, con tu línea, y eliges tu baneo y tu campeón entre las 3 opciones desde ahí, estés donde estés. Gratis y sin crear cuentas: usa un túnel de Cloudflare (la app descarga el conector oficial la primera vez) y notificaciones push estándar. Funciona en Android (Chrome) y en iPhone con iOS 16.4+ (agregándola a la pantalla de inicio). Solo tu celular, con la clave secreta del QR, puede ver la selección y elegir; nada más de la app se puede tocar desde fuera.
 - **Sugerencias para ampliar tu lista**: en *Mains*, 3 campeones por línea que ganan mucho ahora y se parecen a tus mains; un clic y los añades.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Orden de habilidades**: en *En vivo* te dice qué habilidad subir en cada nivel (1-18) y cuál maximizar primero.
@@ -82,6 +83,8 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `resumen_partida` | `true` = al terminar cada partida, muestra tu resumen con un consejo |
 | `ayuda_partida` | `true` = en partida, avisos de objetos clave del enemigo y próximo objeto recomendado (solo información) |
 | `notificaciones` | `true` = notificación del sistema cuando se encuentra partida |
+| `movil` | `true` = controlar desde el celular (avisos y elegir las 3 opciones) |
+| `movil_segundos` | Con un celular vinculado, segundos que espero a que elijas (10-28; el cliente da unos 30 por turno) |
 | `runas_propias` | Tus runas guardadas por campeón (se guardan desde *En vivo*; tienen prioridad sobre op.gg) |
 | `idioma` | `"es"` (español) o `"en"` (inglés) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
@@ -112,12 +115,17 @@ Al publicar una versión, GitHub Actions compila la de Mac solo (en una Mac con 
 | `ui.html` | La interfaz |
 | `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
 | `extras.py` | Resumen de partida, estadísticas y LP, ayuda en partida, notificaciones y sugerencias |
+| `remote.py` | Control desde el celular: túnel de Cloudflare, servidor que solo da la selección y avisos al celular |
+| `webpush.py` | Notificaciones push (VAPID y cifrado) con la librería estándar de Python |
+| `qr.py` | Dibuja el QR para vincular el celular |
+| `docs/movil/` | La página del celular (GitHub Pages): se instala como app y recibe los avisos |
 | `simular.py` | Selección de campeón simulada para probar |
 | `updater.py` | Busca versiones nuevas en GitHub Releases y las instala al pulsar Actualizar |
 | `preflight.py` | Comprobaciones al arrancar (navegador, League) e instalación con winget en Windows |
 | `compilar.bat` / `compilar_mac.sh` | Compilan la versión de Windows / Mac |
 | `config.json` | Tus mains y ajustes |
 | `progreso.json` | Tu LP tras cada clasificatoria (se crea solo; no se sube a GitHub) |
+| `movil.json` | Clave secreta y celulares vinculados (se crea solo; no se sube a GitHub). `cloudflared` se descarga junto a él |
 | `icono.ico` | Icono |
 
 ## Aviso

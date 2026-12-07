@@ -54,6 +54,7 @@ _PHRASES = [
     (rf", tomo {N}\.$", r", I'll take \1."),
     (r"No elegiste a tiempo: tomo la mejor opción, ", "You didn't choose in time: taking the best option, "),
     (rf"^Elegiste a {N}\.$", r"You chose \1."),
+    (rf"^Elegiste a {N} desde el celular\.$", r"You chose \1 from your phone."),
     (r"Partida encontrada: la acepté por ti\.", "Match found: I accepted it for you."),
     (r"Selección terminada\. Listo para la siguiente partida\.", "Champ select is over. Ready for the next game."),
     (r"No pude leer la partida en curso: ", "Couldn't read the current game: "),

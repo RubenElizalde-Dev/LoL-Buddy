@@ -732,10 +732,16 @@ class AutoChampSelect:
         return float(secs) if left is None else min(float(secs), left)
 
     # ---- 3 opciones para que elijas (si no eliges a tiempo, se toma la primera)
+    phone_ready = staticmethod(lambda: False)   # lo cambia la app: hay un celular vinculado y conectado
+
     def offer_seconds(self):
-        if not self.cfg.get("dar_opciones", True):
+        phone = self.phone_ready()
+        if not self.cfg.get("dar_opciones", True) and not phone:
             return 0
-        return max(0.0, float(self.cfg.get("opciones_segundos", 10)))
+        secs = max(0.0, float(self.cfg.get("opciones_segundos", 10)))
+        if phone:   # da tiempo a sacar el celular (el reloj del cliente igual pone el limite)
+            secs = max(secs, float(self.cfg.get("movil_segundos", 25)))
+        return secs
 
     def offer(self, kind, action_id, options):
         """Muestra las opciones y devuelve el campeon elegido, o None mientras corre la cuenta atras.
@@ -773,13 +779,13 @@ class AutoChampSelect:
             return st["options"][0]
         return None
 
-    def user_choose(self, cid):
-        """El usuario eligio una de las opciones en la ventana."""
+    def user_choose(self, cid, phone=False):
+        """El usuario eligio una de las opciones en la ventana (o en el celular)."""
         st = self.offer_state
         if not st or st["picked"] or cid not in [c for c, _ in st["options"]]:
             return False
         st["picked"] = cid
-        log(f"Elegiste a {self.name(cid)}.")
+        log(f"Elegiste a {self.name(cid)} desde el celular." if phone else f"Elegiste a {self.name(cid)}.")
         return True
 
     def end_offer(self):

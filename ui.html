@@ -333,6 +333,17 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 
 /* ---------- ajustes ---------- */
 .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.phonecard{grid-column:1/-1}
+.phwrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;margin-top:6px}
+.phqr{background:#fff;border-radius:12px;padding:6px;line-height:0;flex:none}
+.phqr svg{width:210px;height:210px}
+.phinfo{flex:1;min-width:240px}
+.phinfo ol{margin:6px 0 10px;padding-left:20px;color:var(--text)}.phinfo li{margin:5px 0}
+.phstat{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--muted);font-size:13px}
+.phstat i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.phstat i.ok{background:var(--green);box-shadow:0 0 6px var(--green)}.phstat i.bad{background:var(--red)}
+.phbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.phnote{font-size:12px;color:var(--muted);margin-top:8px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .opt:last-child{border-bottom:0}
 .opt b{font-size:14px;font-weight:500;display:block}
@@ -839,6 +850,7 @@ main{container:main / inline-size;min-width:0}
           <button class="btn" id="resetYes">Sí, restablecer</button><button class="btn ghost" id="resetNo">Cancelar</button></div>
       </div></div>
     <div class="sgrid">
+      <div class="card pad phonecard" id="phoneCard"><h3 id="phoneTitle"></h3><div id="phoneBox"></div></div>
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
       <div class="card pad"><h3>Decisiones</h3>
         <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>Si la linea no tiene campeones en la pestana First pick</small></div>
@@ -1125,6 +1137,9 @@ const RANGES2 = [
   {k:"ban_retry_seconds", n:"Entre intentos de baneo", s:"Si el cliente rechaza el baneo", min:1, max:10, step:.5, f:v=>v+" s"},
   {k:"pick_delay_seconds", n:"Espera al bloquear", s:"Cuando llega tu turno", min:0, max:10, step:.5, f:v=>v+" s"},
   {k:"opciones_segundos", n:"Tiempo para elegir", s:"Cuanto espero a que elijas una de las 3 opciones", min:3, max:20, step:1, f:v=>v+" s"},
+];
+const RANGES3 = [
+  {k:"movil_segundos", n:"Tiempo para elegir desde el celular", s:"Con un celular vinculado espero más (el cliente da unos 30 s por turno)", min:10, max:28, step:1, f:v=>v+" s"},
 ];
 const TOGGLES = [
   {k:"auto_accept", n:"Aceptar partida", s:"Acepta en cuanto aparece"},
@@ -1698,6 +1713,7 @@ function renderSettings(){
       <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-r="${r.k}" style="--p:${p}%"></div></div>`; };
   $("#sliders1").innerHTML = RANGES1.map(rng).join("");
   $("#sliders2").innerHTML = RANGES2.map(rng).join("");
+  S.rng = rng; renderPhone();
   $("#rank").value = S.cfg.rango_estadisticas || "emerald_plus";
   $("#firstPick").value = S.cfg.primer_pick === "safe" ? "safe" : "main";
   renderFlash();
@@ -1719,7 +1735,7 @@ $("#toggles").onclick = async e => { const b=e.target.closest("[data-t]"); if(!b
   const on = !b.classList.contains("on"); b.classList.toggle("on", on); await saveCfg({[b.dataset.t]:on}); toast("Guardado"); };
 document.addEventListener("input", e => {
   const el = e.target; if(!el.dataset.r) return;
-  const def = [...RANGES1,...RANGES2].find(r=>r.k===el.dataset.r), v = parseFloat(el.value);
+  const def = [...RANGES1,...RANGES2,...RANGES3].find(r=>r.k===el.dataset.r), v = parseFloat(el.value);
   el.style.setProperty("--p", ((v-def.min)/(def.max-def.min)*100)+"%"); $("#o-"+def.k).textContent = def.f(v);
   clearTimeout(el._t); el._t = setTimeout(async()=>{ await saveCfg({[def.k]:v}); toast("Guardado"); }, 400);
 });
@@ -1735,6 +1751,49 @@ $("#resetYes").onclick = async () => {
   toast("Ajustes restablecidos");
 };
 $("#rank").onchange = async e => { await saveCfg({rango_estadisticas:e.target.value}); toast("Rango cambiado"); };
+
+
+/* ---------- controlar desde el celular ---------- */
+async function loadPhone(){ try{ S.phone = await api("/api/movil"); }catch(e){} renderPhone(); }
+function renderPhone(){
+  const box = $("#phoneBox"); if(!box || !S.cfg) return;
+  $("#phoneTitle").textContent = Lx("Celular", "Phone");
+  const on = !!S.cfg.movil, p = S.phone || (S.lastState && S.lastState.movil) || {};
+  let h = `<div class="opt"><div><b>${Lx("Controlar desde el celular","Control from your phone")}</b>
+    <small>${Lx("Te aviso en el celular cuando encuentro partida y eliges tus baneos y campeones desde ahí, estés donde estés. Gratis y sin crear cuentas.",
+               "Get notified on your phone when a match is found and choose your bans and champions from there, wherever you are. Free, no accounts.")}</small></div>
+    <button class="sw ${on?'on':''}" id="phoneSw"></button></div>`;
+  if(on){
+    const st = p.status, ready = st === "ready";
+    const label = {downloading:Lx("Descargando el conector de Cloudflare (solo la primera vez)…","Downloading the Cloudflare connector (first time only)…"),
+      starting:Lx("Conectando…","Connecting…"), ready:Lx("Conexión lista","Connection ready"),
+      error:Lx("No se pudo conectar","Couldn't connect") + (p.error ? ": " + p.error : "")}[st] || Lx("Iniciando…","Starting…");
+    const phones = p.phones || 0;
+    h += `<div class="phstat"><i class="${ready?'ok':st==='error'?'bad':''}"></i>${label}${ready ? " · " + (phones ? Lx(`${phones} celular${phones>1?"es":""} vinculado${phones>1?"s":""}`, `${phones} phone${phones>1?"s":""} linked`) : Lx("ningún celular vinculado todavía","no phone linked yet")) : ""}</div>`;
+    if(ready && p.qr){
+      h += `<div class="phwrap"><div class="phqr">${p.qr}</div><div class="phinfo">
+        <b>${Lx("Vincula tu celular","Link your phone")}</b>
+        <ol><li>${Lx("Escanea este QR con la cámara del celular.","Scan this QR code with your phone's camera.")}</li>
+        <li>${Lx("<b>iPhone:</b> en Safari toca Compartir → <b>Agregar a inicio</b> y abre LoL Buddy desde ahí. <b>Android:</b> ábrelo en Chrome (puedes instalarlo desde el menú ⋮).",
+                 "<b>iPhone:</b> in Safari tap Share → <b>Add to Home Screen</b> and open LoL Buddy from there. <b>Android:</b> open it in Chrome (you can install it from the ⋮ menu).")}</li>
+        <li>${Lx("Toca <b>Activar avisos</b> y acepta el permiso.","Tap <b>Turn on notifications</b> and allow them.")}</li></ol>
+        <div class="phnote">${Lx("El QR lleva una clave secreta: no lo compartas. Solo hace falta escanearlo una vez.","The QR code holds a secret key: don't share it. You only need to scan it once.")}</div>
+        <div class="phbtns">${phones ? `<button class="btn ghost" id="phoneTest">${Lx("Probar aviso","Test notification")}</button>` : ""}
+          ${phones ? `<button class="btn ghost" id="phoneUnlink">${Lx("Desvincular todos","Unlink all")}</button>` : ""}</div></div></div>`;
+    }
+    if(S.rng) h += S.rng({...RANGES3[0], n:Lx("Tiempo para elegir desde el celular","Time to choose from your phone"),
+      s:Lx("Con un celular vinculado espero más para que alcances a elegir (el cliente da unos 30 s por turno; si no eliges, tomo la mejor)","With a phone linked I wait longer so you can choose (the client gives about 30 s per turn; if you don't choose, I take the best)")});
+  }
+  setHTML(box, h);
+}
+document.addEventListener("click", async e => {
+  const t = e.target.closest("#phoneSw,#phoneTest,#phoneUnlink"); if(!t) return;
+  if(t.id === "phoneSw"){ await saveCfg({movil: !S.cfg.movil}); S.phone = null; renderPhone(); setTimeout(loadPhone, 400);
+    toast(S.cfg.movil ? Lx("Conectando el celular…","Connecting your phone…") : Lx("Control desde el celular apagado","Phone control turned off")); }
+  if(t.id === "phoneTest"){ S.phone = await api("/api/movil", {action:"test"}); toast(Lx("Aviso enviado","Notification sent")); }
+  if(t.id === "phoneUnlink"){ if(!confirm(Lx("¿Desvincular todos los celulares? Tendrás que escanear el QR nuevo.","Unlink every phone? You'll need to scan the new QR code."))) return;
+    S.phone = await api("/api/movil", {action:"unlink"}); renderPhone(); toast(Lx("Celulares desvinculados","Phones unlinked")); }
+});
 
 /* ---------- actualizacion (solo si el usuario pulsa el boton) ---------- */
 function renderUpdate(u){
@@ -1873,6 +1932,8 @@ async function tick(){
     const ms = JSON.stringify(st.my_stats || {});
     if(ms !== S.myStatsKey){ S.myStatsKey = ms; S.myStats = st.my_stats || {}; renderMains(); }
     S.lastState = st;
+    const mk = JSON.stringify(st.movil || {});
+    if(mk !== S.movilKey){ S.movilKey = mk; loadPhone(); }
     if(st.history_at && st.history_at !== S.statsAt && $("#p-stats").classList.contains("on")) loadStats();
     if(st.history_at && st.history_at !== S.suggHist){ S.suggHist = st.history_at; if(st.connected) loadSugg(true); }
     renderSide(st); renderSetup(st); renderLive(st); renderLogs(st.log || []);

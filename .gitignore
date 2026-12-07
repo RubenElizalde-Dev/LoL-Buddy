@@ -19,3 +19,10 @@ LoL-Buddy-mac*.zip
 # Tu progreso de LP (se genera al usar el programa)
 progreso.json
 progreso.json.tmp
+
+# Controlar desde el celular (clave, llaves y celulares vinculados; el conector se descarga solo)
+movil.json
+movil.json.tmp
+cloudflared
+cloudflared.part
+cloudflared.exe.part

@@ -125,7 +125,8 @@ def to_id_list(raw):
     return out
 
 
-from i18n import LANG, tr   # idioma de los mensajes: "es" o "en" (lo cambia Ajustes)
+from i18n import LANG, tr
+import extras as X   # idioma de los mensajes: "es" o "en" (lo cambia Ajustes)
 
 
 def T(es, en):
@@ -313,6 +314,11 @@ class AutoChampSelect:
         self.in_game = False
         self.history_ended = None     # cuando termino la ultima partida (su resultado tarda en aparecer)
         self.history_next = 0
+        self.last_game = None         # resumen de tu ultima partida (se muestra al terminar)
+        self.lp_pending = None        # clasificatoria recien jugada cuyo LP aun no aparece
+        self.rc_notified = False
+        self.progress = X.Progress(HERE)
+        self.live = X.LiveGame(self, log)
         LANG["code"] = cfg.get("idioma", "es")
         self.reset()
 
@@ -345,7 +351,7 @@ class AutoChampSelect:
                      "reason": None, "reason_vs": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
                      "items": None, "items_note": None, "skills": None, "choice": None,
-                     "warning": None, "augments": None, "mode": None}
+                     "warning": None, "augments": None, "mode": None, "runes_own": False}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -425,7 +431,8 @@ class AutoChampSelect:
                     continue
                 out.append({"id": g.get("gameId"), "champ": me.get("championId"),
                             "win": bool((me.get("stats") or {}).get("win")), "queue": g.get("queueId"),
-                            "when": (g.get("gameCreation") or 0) / 1000, "secs": g.get("gameDuration") or 0})
+                            "when": (g.get("gameCreation") or 0) / 1000, "secs": g.get("gameDuration") or 0,
+                            **X.game_stats(me)})
             out.sort(key=lambda x: x["when"], reverse=True)
             stats = {}
             for x in out:
@@ -437,10 +444,22 @@ class AutoChampSelect:
             new = out[0]["id"] if out else None
             first = not self.history_at
             self.history, self.my_stats, self.history_at = out, stats, time.time()
-            if self.history_ended and new == old and time.time() - self.history_ended < 300:
-                self.history_next = time.time() + 20   # la partida aun no aparece: se mira otra vez
+            newest = out[0] if out else None
+            if newest and (new != old and old is not None or first and
+                           time.time() - (newest["when"] + newest["secs"]) < 15 * 60):
+                self.post_game(newest)
+            try:
+                changed = self.progress.update(self.lcu, log)
+            except Exception:
+                changed = []
+            if self.lp_pending in changed:
+                self.lp_pending = None
+            recent_end = self.history_ended and time.time() - self.history_ended < 300
+            if recent_end and (new == old or self.lp_pending):
+                self.history_next = time.time() + 20   # la partida (o su LP) aun no aparece: se mira otra vez
             else:
                 self.history_dirty = False
+                self.lp_pending = None
             if first and stats:
                 log(T(f"Leí tu historial: {sum(v[1] for v in stats.values())} partidas recientes en la Grieta.",
                       f"Read your match history: {sum(v[1] for v in stats.values())} recent Summoner's Rift games."))
@@ -451,6 +470,21 @@ class AutoChampSelect:
                 log(T(f"No pude leer tu historial de partidas ({e}).", f"Couldn't read your match history ({e})."))
         finally:
             self.history_busy = False
+
+    def post_game(self, g):
+        """Acaba de terminar una partida: resumen con un consejo y, si era clasificatoria, su LP."""
+        if g["queue"] in X.RANKED_QUEUES and self.history_ended:
+            self.lp_pending = X.RANKED_QUEUES[g["queue"]]
+        if not self.cfg.get("resumen_partida", True):
+            return
+        try:
+            s = X.game_summary(self, g)
+        except Exception as e:
+            log(f"No pude hacer el resumen de la partida: {e}")
+            return
+        if s:
+            self.last_game = s
+            log(X.summary_log(self, s))
 
     def check_rest(self):
         """3 derrotas seguidas (sin un descanso largo entre medias): se sugiere un descanso."""
@@ -757,6 +791,15 @@ class AutoChampSelect:
         phase = self.last_phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
         self.stats.local.cached_only = False
         self.track_games(phase)
+        self.live.poll(phase == "InProgress")
+        if phase != "ReadyCheck":
+            self.rc_notified = False
+        elif not self.rc_notified:
+            self.rc_notified = True
+            if self.cfg.get("notificaciones", True):
+                X.notify("LoL Buddy", T("¡Partida encontrada!", "Match found!") + " " + (
+                    T("La acepto por ti.", "I'm accepting it for you.") if self.cfg.get("auto_accept", True)
+                    else T("Acéptala en el cliente.", "Accept it in the client.")))
         if phase == "ReadyCheck":
             if self.cfg.get("auto_accept", True):
                 rc = self.lcu.get("/lol-matchmaking/v1/ready-check") or {}
@@ -1655,9 +1698,43 @@ class AutoChampSelect:
         return {"primaryStyleId": p["primaryPerkStyleId"], "subStyleId": p["secondaryPerkStyleId"],
                 "selectedPerkIds": [x["id"] for x in p["perks"]]}
 
+    def own_runes(self, cid):
+        page = (self.cfg.get("runas_propias") or {}).get(str(cid))
+        if page and len(page.get("selectedPerkIds") or []) == 9:
+            return {"primaryStyleId": page["primaryStyleId"], "subStyleId": page["subStyleId"],
+                    "selectedPerkIds": list(page["selectedPerkIds"])}
+        return None
+
+    def save_own_runes(self):
+        """Guarda la pagina de runas que tienes puesta ahora como tus runas de este campeon."""
+        cid = self.view.get("pick") or self.view.get("hover")
+        if not cid:
+            return None
+        cur = self.lcu.get("/lol-perks/v1/currentpage") or {}
+        perks = cur.get("selectedPerkIds") or []
+        if len(perks) != 9 or not cur.get("primaryStyleId"):
+            return None
+        page = {"primaryStyleId": cur["primaryStyleId"], "subStyleId": cur["subStyleId"], "selectedPerkIds": perks}
+        self.cfg.setdefault("runas_propias", {})[str(cid)] = page
+        self.view.update(runes={"primary": page["primaryStyleId"], "sub": page["subStyleId"], "perks": perks},
+                         rune_source="tus runas guardadas", runes_own=True)
+        log(f"Guardé tus runas para {self.name(cid)}: las usaré siempre con este campeón.")
+        return cid
+
+    def forget_own_runes(self, cid):
+        if (self.cfg.get("runas_propias") or {}).pop(str(cid), None) is not None:
+            if self.view.get("pick") == cid:
+                self.view["runes_own"] = False
+                self.loadout_for = None    # se vuelven a poner las de op.gg
+            log(f"Olvidé tus runas de {self.name(cid)}: vuelvo a usar las que más ganan.")
+            return True
+        return False
+
     def set_runes(self, cid, opgg_pos, vs, build):
-        page = self.best_rune_page(build)
-        source = (f"las que más ganan{(' contra ' + self.name(vs)) if vs else ''}: {page['wr']:.1%}") if page else None
+        own = self.own_runes(cid)
+        page = own or self.best_rune_page(build)
+        source = "tus runas guardadas" if own else (
+            f"las que más ganan{(' contra ' + self.name(vs)) if vs else ''}: {page['wr']:.1%}") if page else None
         if not page:
             page = self.riot_recommended(cid, opgg_pos)
             source = "recomendadas por Riot"
@@ -1681,7 +1758,7 @@ class AutoChampSelect:
             self.lcu.delete(f"/lol-perks/v1/pages/{victim['id']}")
         self.lcu.post("/lol-perks/v1/pages", page)
         self.view.update(runes={"primary": page["primaryStyleId"], "sub": page["subStyleId"],
-                                "perks": page["selectedPerkIds"]}, rune_source=source)
+                                "perks": page["selectedPerkIds"]}, rune_source=source, runes_own=bool(own))
         log(f"Puse las runas de {self.name(cid)}: {source}.")
 
 

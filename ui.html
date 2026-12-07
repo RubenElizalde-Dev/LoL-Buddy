@@ -406,6 +406,84 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .augs .a{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0}
 .augs .a img{width:28px;height:28px;border-radius:6px}
 .augs .a em{font-style:normal;color:var(--muted);font-size:12px;margin-left:auto}
+/* resumen de la ultima partida y ayuda en partida */
+.lastg{display:none;margin-bottom:18px}
+.lastg.on{display:block}
+.lastg.win{border-color:rgba(61,220,151,.4)}
+.lastg.loss{border-color:rgba(232,64,87,.4)}
+.lgtop{display:flex;align-items:center;gap:14px;margin:12px 0 14px}
+.lgtop img{width:48px;height:48px;border-radius:10px;border:1px solid var(--line2)}
+.lgtop b{font-size:17px;color:var(--gold-hi)}
+.lgtop .res{display:block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.lgtop .res.w{color:var(--green)} .lgtop .res.l{color:#ff8a9a}
+.lgtop small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.lgtop .btn{margin-left:auto;white-space:nowrap}
+.mets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.met{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:rgba(255,255,255,.02)}
+.met small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.met b{font-size:20px;color:var(--gold-hi);font-weight:600}
+.met em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:2px}
+.met em.up{color:var(--green)} .met em.down{color:#ff8a9a}
+.lgtip{margin-top:14px;font-size:13.5px;line-height:1.55;color:var(--text);border-left:3px solid var(--gold);padding:4px 0 4px 12px}
+.lhelp{display:none;margin-bottom:18px;border-color:rgba(10,200,185,.4)!important}
+.lhelp.on{display:block}
+.nxt{display:flex;align-items:center;gap:12px;margin:12px 0}
+.nxt img{width:44px;height:44px;border-radius:8px;border:1px solid var(--teal)}
+.nxt small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal)}
+.nxt b{font-size:15px;color:var(--gold-hi)}
+.nxt span{display:block;color:var(--muted);font-size:12.5px}
+.alerts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.alerts li{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.45}
+.alerts li img{width:30px;height:30px;border-radius:50%;border:1px solid var(--red);flex:none}
+.alerts li time{color:var(--faint);font-size:11.5px;margin-left:auto;flex:none}
+.racts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.racts .btn{padding:7px 12px;font-size:10.5px}
+/* sugerencias en Mains */
+.sugg{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:12px;font-size:12px;color:var(--muted)}
+.sugg > span{letter-spacing:.12em;text-transform:uppercase;font-size:10.5px;color:var(--gold)}
+.sg{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.02);color:var(--text);font-size:12.5px;transition:.2s}
+.sg img{width:26px;height:26px;border-radius:50%}
+.sg em{font-style:normal;color:var(--muted);font-size:11.5px}
+.sg i{font-style:normal;color:var(--gold);font-weight:700}
+.sg:hover{border-color:var(--gold);background:rgba(200,170,110,.08)}
+.sg.no{opacity:.6}
+/* estadisticas */
+.stgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:18px}
+.rk{display:flex;align-items:center;gap:16px;margin-top:12px}
+.rk .emb{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:20px;color:var(--gold-hi);
+  border:2px solid var(--gold);background:radial-gradient(circle,rgba(200,170,110,.25),rgba(5,8,15,.6))}
+.rk b{font-size:18px;color:var(--gold-hi)}
+.rk small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.lpbar{height:8px;border-radius:99px;background:rgba(255,255,255,.06);margin:12px 0 6px;overflow:hidden}
+.lpbar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold-lo),var(--gold))}
+.rkn{font-size:12.5px;color:var(--muted);line-height:1.6}
+.rkn b{color:var(--gold-hi);font-weight:600}
+.deltas{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.deltas span{font-size:11.5px;padding:2px 7px;border-radius:5px;background:rgba(61,220,151,.12);color:var(--green)}
+.deltas span.l{background:rgba(232,64,87,.12);color:#ff8a9a}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.tile{padding:14px 16px}
+.tile small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.tile b{font-size:24px;color:var(--gold-hi);font-weight:600}
+.tile em{font-style:normal;font-size:12px;color:var(--muted);margin-left:6px}
+.games{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.games .gm{width:44px;text-align:center;font-size:10.5px;color:var(--muted)}
+.games .gm img{width:40px;height:40px;border-radius:8px;border:2px solid var(--green);display:block;margin:0 auto 3px}
+.games .gm.l img{border-color:var(--red);opacity:.85}
+.ctab{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+.ctab td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.04)}
+.ctab td.n{display:flex;align-items:center;gap:8px}
+.ctab td.n img{width:28px;height:28px;border-radius:6px}
+.ctab td.r{text-align:right;color:var(--muted);white-space:nowrap}
+.wbar{height:6px;border-radius:99px;background:rgba(232,64,87,.35);overflow:hidden;min-width:70px}
+.wbar i{display:block;height:100%;background:var(--green)}
+.spark{width:100%;height:120px;margin-top:10px}
+.lrow{display:grid;grid-template-columns:80px 1fr 90px;align-items:center;gap:10px;font-size:13px;margin-top:10px}
+.lrow span{color:var(--muted);text-align:right;font-size:12px}
+.savedr{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.savedr button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--text)}
+.savedr img{width:24px;height:24px;border-radius:50%}
+.savedr button:hover{border-color:var(--red);color:#ffb3bf}
 .mslot .mwr{position:absolute;z-index:2;top:6px;left:6px;font-style:normal;font-size:10.5px;padding:2px 6px;border-radius:6px;
   background:rgba(5,8,15,.8);border:1px solid var(--line);color:var(--gold-hi)}
 .mslot .mwr.good{color:var(--green)} .mslot .mwr.bad{color:#ff8a9b}
@@ -489,6 +567,8 @@ main{container:main / inline-size;min-width:0}
 /* contenido: segun el ancho disponible */
 @container main (max-width:900px){
   .live{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mets{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hero{grid-row:auto;min-height:360px}
   .sgrid{grid-template-columns:1fr}
 }
@@ -588,6 +668,7 @@ main{container:main / inline-size;min-width:0}
 
   <nav id="nav">
     <button data-p="live" class="on" title="En vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg><span>En vivo</span></button>
+    <button data-p="stats" title="Estadísticas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Estadísticas</span></button>
     <button data-p="mains" title="Mains"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>Mains</span></button>
     <button data-p="first" title="First pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>First pick</span></button>
     <button data-p="settings" title="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Ajustes</span></button>
@@ -631,6 +712,9 @@ main{container:main / inline-size;min-width:0}
       </div>
     </div>
     <div class="banner" id="banner">No encuentro el cliente de League. Abrelo e inicia sesion; me conecto solo.</div>
+    <div class="card pad lhelp" id="lhelp"><h3>Ayuda en partida</h3><div id="lhelpBody"></div>
+      <div class="inote">Solo información, con la API oficial del juego: LoL Buddy no juega por ti.</div></div>
+    <div class="card pad lastg" id="lastg"><h3>Tu última partida</h3><div id="lastgBody"></div></div>
     <div class="rest" id="rest"><div><b>¿Un descanso?</b><span id="restMsg"></span></div><button class="btn ghost" id="restOk">Entendido</button></div>
 
     <div class="live">
@@ -682,6 +766,7 @@ main{container:main / inline-size;min-width:0}
           <div class="rcol" id="rCols"><div class="rrow" style="color:var(--muted);font-size:13px">Se ponen al elegir campeon.</div></div>
         </div>
         <div class="rsrc" id="rSrc"></div>
+        <div class="racts" id="rActs"></div>
       </div>
     </div>
 
@@ -725,6 +810,12 @@ main{container:main / inline-size;min-width:0}
     </div>
   </section>
 
+  <!-- ======== ESTADISTICAS ======== -->
+  <section class="page" id="p-stats">
+    <div class="head"><div><h1 class="goldtxt">Tus estadísticas</h1><p>Tus últimas partidas en la Grieta del Invocador (normales, clasificatorias y partida rápida).</p></div></div>
+    <div id="stBody"><div class="card pad" style="color:var(--muted);font-size:13px">Abre el cliente de League para ver tus estadísticas.</div></div>
+  </section>
+
   <!-- ======== MAINS ======== -->
   <section class="page" id="p-mains">
     <div class="head"><div><h1 class="goldtxt">Tus mains</h1><p>Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).</p></div></div>
@@ -756,7 +847,9 @@ main{container:main / inline-size;min-width:0}
       <div class="card pad"><h3>Recomendaciones</h3>
         <div class="opt"><div><b>Idioma / Language</b><small>Español o English</small></div>
           <select id="lang"><option value="es">Español</option><option value="en">English</option></select></div>
-        <div id="toggles2"></div></div>
+        <div id="toggles2"></div>
+        <div class="opt" id="savedRunesBox" style="display:none"><div><b>Tus runas guardadas</b><small>Se usan siempre con ese campeón. Pulsa uno para olvidarlas.</small>
+          <div class="savedr" id="savedRunes"></div></div></div></div>
       <div class="card pad"><h3>Tiempos</h3><div id="sliders2"></div></div>
       <div class="card pad"><h3>Flash por linea</h3><div id="flashKeys"></div></div>
       <div class="card pad"><h3>Estadisticas</h3>
@@ -891,6 +984,14 @@ const I18N = (() => {
     "No se puede actualizar en plena partida o seleccion de campeon. Podras hacerlo al terminar.":"Can't update during a game or champion select. You can do it when it ends.",
     "Disponible al terminar la partida o la seleccion de campeon":"Available when the game or champion select ends",
     "Descargando la version nueva...":"Downloading the new version...","No se pudo actualizar":"Couldn't update",
+    "Estadísticas":"Stats","Tus estadísticas":"Your stats","Ayuda en partida":"In-game help","Tu última partida":"Your last game",
+    "Solo información, con la API oficial del juego: LoL Buddy no juega por ti.":"Information only, from the game's official API: LoL Buddy doesn't play for you.",
+    "Tus últimas partidas en la Grieta del Invocador (normales, clasificatorias y partida rápida).":"Your recent Summoner's Rift games (normal, ranked and quickplay).",
+    "Abre el cliente de League para ver tus estadísticas.":"Open the League client to see your stats.",
+    "Resumen al terminar":"Summary after each game","Tus números de cada partida contra tus medias, con un consejo":"Your numbers from each game against your averages, with a tip",
+    "Te aviso de objetos clave del enemigo y te recomiendo tu próximo objeto (API oficial, solo información)":"I warn you about key enemy items and recommend your next item (official API, information only)",
+    "Notificaciones":"Notifications","Aviso de Windows cuando se encuentra partida":"System notification when a match is found",
+    "Tus runas guardadas":"Your saved runes","Se usan siempre con ese campeón. Pulsa uno para olvidarlas.":"Always used with that champion. Click one to forget them.",
     "Programa cerrado":"Program closed","Vuelve a abrir Iniciar.bat":"Open LoL Buddy again","⛔ Evitar":"⛔ Avoid",
     // guia
     "LoL Buddy juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.":
@@ -1014,6 +1115,9 @@ const TOGGLES2 = [
   {k:"aram_auto", n:"ARAM: tomar del banco", s:"Si en el banco hay un campeon mejor que el tuyo, lo tomo"},
   {k:"aram_reroll", n:"ARAM: volver a tirar", s:"Si tu campeon gana poco y no hay nada mejor, uso una tirada"},
   {k:"aviso_descanso", n:"Sugerir descanso", s:"Tras 3 derrotas seguidas te sugiero una pausa"},
+  {k:"resumen_partida", n:"Resumen al terminar", s:"Tus números de cada partida contra tus medias, con un consejo"},
+  {k:"ayuda_partida", n:"Ayuda en partida", s:"Te aviso de objetos clave del enemigo y te recomiendo tu próximo objeto (API oficial, solo información)"},
+  {k:"notificaciones", n:"Notificaciones", s:"Aviso de Windows cuando se encuentra partida"},
 ];
 const RANGES2 = [
   {k:"accept_delay_seconds", n:"Espera al aceptar", s:"Segundos antes de aceptar", min:0, max:8, step:.5, f:v=>v+" s"},
@@ -1040,6 +1144,15 @@ const S = {static:null, cfg:null, since:0, logs:[], champ:{}, simLane:"mid", las
 const asset = p => p ? "/asset?p=" + encodeURIComponent(p) : "";
 const champIcon = id => S.champ[id] ? asset(S.champ[id].icon) : "";
 const champName = id => S.champ[id] ? S.champ[id].name : "";
+const Lx = (es, en) => S.cfg && S.cfg.idioma === "en" ? en : es;   // textos nuevos: ya en tu idioma
+const TIER = {IRON:["Hierro","Iron"],BRONZE:["Bronce","Bronze"],SILVER:["Plata","Silver"],GOLD:["Oro","Gold"],PLATINUM:["Platino","Platinum"],
+  EMERALD:["Esmeralda","Emerald"],DIAMOND:["Diamante","Diamond"],MASTER:["Maestro","Master"],GRANDMASTER:["Gran Maestro","Grandmaster"],CHALLENGER:["Retador","Challenger"]};
+const tierName = t => TIER[t] ? Lx(...TIER[t]) : t;
+const laneName = k => ({TOP:"Top",JUNGLE:Lx("Jungla","Jungle"),MID:"Mid",ADC:"ADC",SUPPORT:"Support"})[k] || "";
+const itemIcon = id => S.static?.items?.[id] ? asset(S.static.items[id].icon) : "";
+const mmss = t => `${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`;
+const ago = w => { const m = Math.max(0, (Date.now()/1000 - w)/60);
+  return m < 60 ? Lx(`hace ${Math.round(m)} min`, `${Math.round(m)} min ago`) : m < 1440 ? Lx(`hace ${Math.round(m/60)} h`, `${Math.round(m/60)} h ago`) : Lx(`hace ${Math.round(m/1440)} d`, `${Math.round(m/1440)} d ago`); };
 const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 
 async function api(path, body){
@@ -1062,6 +1175,8 @@ $("#nav").onclick = e => {
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on", x===b));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on", p.id==="p-"+b.dataset.p));
   if(b.dataset.p==="log"){ const c=$("#console"); c.scrollTop=c.scrollHeight; }
+  if(b.dataset.p==="stats") loadStats();
+  if(b.dataset.p==="mains") loadSugg();
 };
 
 /* ---------- encendido ---------- */
@@ -1217,7 +1332,11 @@ function renderLive(st){
        <div class="rrow"><img class="style" src="${asset(ST(r.sub).icon)}" title="${ST(r.sub).name||""}">${r.perks.slice(4,6).map(x=>perk(x)).join("")}
          <span style="width:10px"></span>${r.perks.slice(6,9).map(x=>perk(x,true)).join("")}</div>`);
     $("#rSrc").textContent = k.name ? `${k.name} · ${v.rune_source||""}` : "";
+    const canSave = ph==="ChampSelect" && !st.simulation && v.pick;
+    setHTML($("#rActs"), (canSave ? `<button class="btn ghost" id="rSave" title="${Lx("Cambia las runas en el cliente y pulsa aquí: las usaré siempre con este campeón","Change the runes in the client and click here: I'll always use them with this champion")}">${Lx("Guardar mis runas actuales","Save my current runes")}</button>` : "") +
+      (v.runes_own && !st.simulation ? `<button class="btn ghost" id="rForget" data-id="${v.pick}">${Lx("Olvidar mis runas","Forget my runes")}</button>` : ""));
   } else {
+    setHTML($("#rActs"), "");
     $("#rKey").classList.add("ph"); setHTML($("#rKey"), "");
     setHTML($("#rCols"), `<div class="rrow" style="color:var(--muted);font-size:13px">Se ponen al elegir campeon.</div>`);
     $("#rSrc").textContent = "";
@@ -1261,10 +1380,119 @@ function renderLive(st){
 
   $("#simBtn").disabled = !st.connected || st.sim_running;
   $("#simBar").style.display = st.sim_running ? "none" : "flex";
+  renderLastGame(st, ph); renderLiveHelp(st, ph);
   if(st.sim_running) showSimRun(st.sim_status || {step:0,title:"Preparando la simulación",text:"Buscando una partida de prueba..."});
   else $("#simRun").style.display = "none";
 }
 const SIM_STEPS = ["Aceptar","Baneos","Picks","Listo"];
+function renderLastGame(st, ph){
+  const g = st.last_game;
+  const show = !!g && !["ChampSelect","GameStart","InProgress","Reconnect"].includes(ph) && localStorage.getItem("lastGameOk") !== String(g.id);
+  const box = $("#lastg"); box.classList.toggle("on", show); if(!show) return;
+  box.classList.toggle("win", g.win); box.classList.toggle("loss", !g.win);
+  const N = {kda:"KDA", cs:Lx("Súbditos / min","CS / min"), dmg:Lx("Daño / min","Damage / min"), vis:Lx("Visión / min","Vision / min")};
+  const met = m => { let cmp = "";
+    if(m.avg != null && m.avg > 0){ const r = m.v / m.avg; const c = r >= 1.08 ? "up" : r <= .92 ? "down" : "";
+      cmp = `<em class="${c}">${c==="up"?"▲":c==="down"?"▼":"≈"} ${Lx("tu media","your avg")}: ${m.avg}</em>`; }
+    if(m.k==="kda" && g.world_kda) cmp += `<em>${Lx("Media mundial","World avg")}: ${g.world_kda}</em>`;
+    return `<div class="met"><small>${N[m.k]}</small><b>${m.v}</b>${cmp}</div>`; };
+  setHTML($("#lastgBody"), `<div class="lgtop"><img src="${champIcon(g.champ)}" alt=""><div>
+      <span class="res ${g.win?"w":"l"}">${g.win?Lx("Victoria","Victory"):Lx("Derrota","Defeat")}</span>
+      <b>${champName(g.champ)} · ${g.k}/${g.d}/${g.a}</b><small>${[laneName(g.lane), Math.round(g.mins)+" min", ago(g.when)].filter(Boolean).join(" · ")}</small></div>
+      <button class="btn ghost" id="lastgOk">${Lx("Entendido","Got it")}</button></div>
+    <div class="mets">${g.metrics.map(met).join("")}</div>
+    <div class="lgtip">${g.tip}</div><div class="inote">${Lx("Comparado con","Compared with")} ${g.basis}.</div>`);
+}
+function renderLiveHelp(st, ph){
+  const h = ph==="InProgress" ? st.live : null;
+  $("#lhelp").classList.toggle("on", !!h); if(!h) return;
+  const tip = h.tip ? `<div class="nxt"><img src="${itemIcon(h.tip.item)}" alt=""><div><small>${Lx("Próximo objeto recomendado","Recommended next item")}</small><b>${h.tip.name}</b><span>${h.tip.why}</span></div></div>` : "";
+  const al = h.alerts.length ? `<ul class="alerts">${h.alerts.map(a=>`<li>${a.champ?`<img src="${champIcon(a.champ)}" alt="">`:""}<span>${a.text}</span><time>${mmss(a.t)}</time></li>`).join("")}</ul>`
+    : `<div class="inote" style="margin-top:4px">${Lx("Sin avisos todavía. Te aviso si un enemigo compra un objeto clave (Zhonya, Ángel de la Guarda...) o va muy fuerte.","No alerts yet. I'll tell you if an enemy buys a key item (Zhonya's, Guardian Angel...) or gets very fed.")}</div>`;
+  setHTML($("#lhelpBody"), tip + al);
+}
+document.addEventListener("click", async e => {
+  if(e.target.closest("#lastgOk")){ const g = S.lastState?.last_game; if(g) localStorage.setItem("lastGameOk", String(g.id)); $("#lastg").classList.remove("on"); }
+  if(e.target.closest("#rSave")){ const r = await api("/api/runes", {action:"save"});
+    if(r.ok){ S.cfg = r.config; renderSettings(); toast(Lx("Runas guardadas para este campeón","Runes saved for this champion")); }
+    else toast(Lx("No pude leer tus runas del cliente","Couldn't read your runes from the client")); }
+  const f = e.target.closest("#rForget, [data-forget]");
+  if(f){ const r = await api("/api/runes", {action:"forget", id:+(f.dataset.id||f.dataset.forget)});
+    if(r.ok){ S.cfg = r.config; renderSettings(); toast(Lx("Runas olvidadas","Runes forgotten")); } }
+  const sg = e.target.closest("[data-sugg]");
+  if(sg){ const lane = sg.dataset.lane, c = S.champ[+sg.dataset.sugg]; if(!c) return;
+    const mains = structuredClone(S.cfg.mains || {});
+    if((mains[lane]||[]).length >= 5){ toast(Lx("Ya tienes 5 mains en esa línea","You already have 5 mains in that lane")); return; }
+    mains[lane] = (mains[lane]||[]).concat(c.name); await saveCfg({mains}); loadSugg(true);
+    toast(Lx(`${c.name} añadido a tus mains`, `${c.name} added to your mains`)); }
+});
+
+/* ---------- estadisticas ---------- */
+async function loadStats(){
+  if(S.statsBusy) return; S.statsBusy = true;
+  try{ S.stats = await api("/api/stats"); S.statsAt = S.lastState?.history_at; renderStats(); } finally { S.statsBusy = false; }
+}
+function spark(vals, opt={}){
+  if(!vals || vals.length < 2) return "";
+  const W = 600, H = 120, P = 8, lo = opt.min ?? Math.min(...vals), hi = opt.max ?? Math.max(...vals), span = (hi - lo) || 1;
+  const x = i => P + i * (W - 2*P) / (vals.length - 1), y = v => H - P - (v - lo) / span * (H - 2*P);
+  const pts = vals.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const ref = opt.ref != null ? `<line x1="${P}" x2="${W-P}" y1="${y(opt.ref)}" y2="${y(opt.ref)}" stroke="rgba(200,170,110,.35)" stroke-dasharray="4 4"/>
+    <text x="${W-P}" y="${y(opt.ref)-4}" text-anchor="end" fill="#8a94a8" font-size="11">${opt.refLabel||""}</text>` : "";
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ref}
+    <polyline points="${pts}" fill="none" stroke="#c8aa6e" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    <circle cx="${x(vals.length-1)}" cy="${y(vals[vals.length-1])}" r="4" fill="#f0e6d2"/></svg>`;
+}
+function renderStats(){
+  const d = S.stats;
+  if(!d || (!d.games && !(d.ranked||[]).length)){
+    setHTML($("#stBody"), `<div class="card pad" style="color:var(--muted);font-size:13px">${S.lastState?.connected ? Lx("Todavía no hay partidas en tu historial.","There are no games in your history yet.") : Lx("Abre el cliente de League para ver tus estadísticas.","Open the League client to see your stats.")}</div>`); return; }
+  const pct = (w,g) => g ? Math.round(w/g*100) + "%" : "—";
+  const ranked = (d.ranked||[]).map(r=>{
+    const qn = r.q === "RANKED_SOLO_5x5" ? Lx("Clasificatoria Solo/Dúo","Ranked Solo/Duo") : Lx("Clasificatoria Flexible","Ranked Flex");
+    if(!r.tier) return `<div class="card pad"><h3>${qn}</h3><div class="rkn" style="margin-top:12px">${Lx("Sin rango todavía: termina tus partidas de clasificación.","Unranked: finish your placement games.")} (${r.wins}${Lx("V","W")} ${r.losses}${Lx("D","L")})</div></div>`;
+    const g = r.wins + r.losses;
+    let note = r.gain ? Lx(`Ganas <b>+${r.gain} LP</b> y pierdes <b>-${r.loss ?? "?"} LP</b> de media.`, `You gain <b>+${r.gain} LP</b> and lose <b>-${r.loss ?? "?"} LP</b> on average.`)
+      : Lx("Juega una clasificatoria con LoL Buddy abierto y te digo cuánto LP ganas y pierdes.", "Play a ranked game with LoL Buddy open and I'll tell you how much LP you gain and lose.");
+    if(r.to_next) note += " " + Lx(`A tu ritmo (${Math.round(r.wr_recent*100)}% de victorias) te faltan unas <b>${r.to_next} partidas</b> para subir de división.`, `At your pace (${Math.round(r.wr_recent*100)}% win rate) you need about <b>${r.to_next} games</b> to reach the next division.`);
+    else if(r.gain && r.division) note += " " + Lx("A tu ritmo actual no sumas LP: una buena racha lo cambia.", "At your current pace you aren't gaining LP: a good streak changes that.");
+    const deltas = (r.recent||[]).filter(x=>x.delta!=null).map(x=>`<span class="${x.delta<0?"l":""}">${x.delta>=0?"+":""}${x.delta}</span>`).join("");
+    const line = (r.line||[]).filter(v=>v!=null);
+    return `<div class="card pad"><h3>${qn}</h3><div class="rk"><div class="emb">${(r.division||tierName(r.tier).slice(0,1))}</div>
+      <div><b>${tierName(r.tier)} ${r.division||""} · ${r.lp} LP</b><small>${r.wins}${Lx("V","W")} ${r.losses}${Lx("D","L")} · ${pct(r.wins,g)} ${Lx("de victorias","win rate")}</small></div></div>
+      ${r.division ? `<div class="lpbar"><i style="width:${Math.min(100,r.lp)}%"></i></div>` : ""}
+      <div class="rkn">${note}</div>${deltas?`<div class="deltas">${deltas}</div>`:""}${line.length>=2?spark(line):""}</div>`;
+  }).join("");
+  let h = ranked ? `<div class="stgrid">${ranked}</div>` : "";
+  if(d.games){
+    const st = d.streak || {};
+    h += `<div class="tiles">
+      <div class="card tile"><small>${Lx("Partidas","Games")}</small><b>${d.games}</b></div>
+      <div class="card tile"><small>${Lx("Victorias","Win rate")}</small><b>${pct(d.wins,d.games)}</b><em>${d.wins}${Lx("V","W")} ${d.games-d.wins}${Lx("D","L")}</em></div>
+      <div class="card tile"><small>KDA</small><b>${d.kda}</b></div>
+      <div class="card tile"><small>${Lx("Súbditos / min","CS / min")}</small><b>${d.cs ?? "—"}</b></div>
+      <div class="card tile"><small>${Lx("Racha","Streak")}</small><b style="color:${st.win?"var(--green)":"#ff8a9a"}">${st.n || 0}</b><em>${st.n===1 ? (st.win?Lx("victoria","win"):Lx("derrota","loss")) : (st.win?Lx("victorias","wins"):Lx("derrotas","losses"))}</em></div></div>`;
+    h += `<div class="card pad" style="margin-bottom:18px"><h3>${Lx("Últimas partidas","Recent games")}</h3><div class="games">${(d.last||[]).map(g=>
+      `<div class="gm ${g.win?"":"l"}" title="${champName(g.champ)} · ${g.k}/${g.d}/${g.a} · ${laneName(g.lane)} · ${g.mins} min · ${ago(g.when)}"><img src="${champIcon(g.champ)}" alt="">${g.k}/${g.d}/${g.a}</div>`).join("")}</div></div>`;
+    const champs = (d.champs||[]).map(c=>`<tr><td class="n"><img src="${champIcon(c.id)}" alt="">${champName(c.id)}</td>
+      <td class="r">${c.games} ${Lx("part.","games")}</td><td><div class="wbar" title="${pct(c.wins,c.games)}"><i style="width:${c.wins/c.games*100}%"></i></div></td>
+      <td class="r">${pct(c.wins,c.games)}</td><td class="r">KDA ${c.kda}</td></tr>`).join("");
+    const lanes = (d.lanes||[]).map(l=>`<div class="lrow"><b>${laneName(l.lane)}</b><div class="wbar"><i style="width:${l.wins/l.games*100}%"></i></div><span>${pct(l.wins,l.games)} · ${l.games}</span></div>`).join("");
+    h += `<div class="live"><div class="card pad"><h3>${Lx("Tus campeones","Your champions")}</h3><table class="ctab">${champs}</table></div>
+      <div class="card pad"><h3>${Lx("Por línea","By lane")}</h3>${lanes}
+        <h3 style="margin-top:22px">${Lx("Tendencia (victorias en tus últimas 10)","Trend (wins in your last 10)")}</h3>
+        ${spark(d.trend, {min:0, max:1, ref:.5, refLabel:"50%"}) || `<div class="inote">${Lx("Hacen falta al menos 10 partidas.","At least 10 games are needed.")}</div>`}</div></div>`;
+  }
+  setHTML($("#stBody"), h);
+}
+
+/* ---------- sugerencias para ampliar tu lista ---------- */
+async function loadSugg(force){
+  if(S.suggBusy || (!force && S.sugg && Date.now() - S.suggAt < 60000)) return;
+  S.suggBusy = true;
+  try{ const r = await api("/api/suggestions"); if(r && !r.error){ S.sugg = r; S.suggAt = Date.now(); renderMains(); } } finally { S.suggBusy = false; }
+}
+
 function showSimRun(s){
   $("#simRun").style.display = "flex";
   setHTML($("#simSteps"), SIM_STEPS.map((n,i)=>`<span class="${i<s.step?'done':i===s.step?'now':''}">${n}</span>`).join("<i></i>"));
@@ -1350,7 +1578,10 @@ function renderMains(){
         <button class="x" data-del="${l.k}" data-i="${i}" title="Quitar ${n} de tus mains">✕</button>
         <button class="avb" data-avoid="${n}" title="Rivales contra los que NO quieres jugar ${c?c.name:n}">⛔ Evitar</button></div>`;
     }).join("");
-    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 5 mains" : "Sin mains: el mejor del momento"}</small></div></div><div class="mslots">${slots}</div></div>`;
+    const sg = (S.sugg||{})[l.k] || [];
+    const sugg = sg.length ? `<div class="sugg"><span>${list.length ? Lx("Para ampliar tu lista","To expand your pool") : Lx("Buenos ahora mismo","Strong right now")}</span>${sg.map(x=>
+      `<button class="sg ${x.owned?"":"no"}" data-sugg="${x.id}" data-lane="${l.k}" title="${Lx("Añadir a tus mains","Add to your mains")}${x.owned?"":Lx(" (aún no lo tienes)"," (you don't own it yet)")}"><img src="${champIcon(x.id)}" alt="">${champName(x.id)} <em>${(x.wr*100).toFixed(1)}%${x.why?" · "+x.why:""}</em><i>+</i></button>`).join("")}</div>` : "";
+    return `<div class="card lane"><div class="lt">${LANE_SVG[l.k]}<div><b>${l.n}</b><small>${list.length ? list.length+" de 5 mains" : "Sin mains: el mejor del momento"}</small></div></div><div class="mslots">${slots}</div>${sugg}</div>`;
   }).join("");
   $("#noteWr").textContent = ((S.cfg.main_winrate_minimo||.49)*100).toFixed(1)+"%";
   renderFirst();
@@ -1459,6 +1690,9 @@ function renderSettings(){
   $("#toggles").innerHTML = TOGGLES.map(tog).join("");
   $("#toggles2").innerHTML = TOGGLES2.map(tog).join("");
   $("#lang").value = S.cfg.idioma === "en" ? "en" : "es";
+  const saved = Object.keys(S.cfg.runas_propias || {});
+  $("#savedRunesBox").style.display = saved.length ? "" : "none";
+  setHTML($("#savedRunes"), saved.map(id=>`<button data-forget="${id}" title="${Lx("Olvidar","Forget")}"><img src="${champIcon(+id)}" alt="">${champName(+id) || id} ✕</button>`).join(""));
   const rng = r => { const v = S.cfg[r.k] ?? r.min; const p = (v-r.min)/(r.max-r.min)*100;
     return `<div class="opt"><div class="rng"><div class="top"><div><b>${r.n}</b><small style="display:block">${r.s}</small></div><output id="o-${r.k}">${r.f(v)}</output></div>
       <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-r="${r.k}" style="--p:${p}%"></div></div>`; };
@@ -1622,7 +1856,7 @@ $("#wbody").oninput = e => {
 async function loadStatic(){
   const st = await api("/api/static");
   if(st && st.champions){ S.static = st; S.champ = {}; st.champions.forEach(c=>S.champ[c.id]=c); renderMains();
-    if($("#modal").classList.contains("on")) renderGrid(); return true; }
+    if($("#modal").classList.contains("on")) renderGrid(); if(S.cfg) renderSettings(); if(S.stats) renderStats(); return true; }
 }
 // al cerrar la ventana, avisa para que LoL Buddy se cierre y deje de elegir por ti
 addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", "{}"));
@@ -1638,6 +1872,9 @@ async function tick(){
     renderUpdate(st.update);
     const ms = JSON.stringify(st.my_stats || {});
     if(ms !== S.myStatsKey){ S.myStatsKey = ms; S.myStats = st.my_stats || {}; renderMains(); }
+    S.lastState = st;
+    if(st.history_at && st.history_at !== S.statsAt && $("#p-stats").classList.contains("on")) loadStats();
+    if(st.history_at && st.history_at !== S.suggHist){ S.suggHist = st.history_at; if(st.connected) loadSugg(true); }
     renderSide(st); renderSetup(st); renderLive(st); renderLogs(st.log || []);
   }catch(e){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";

@@ -184,6 +184,11 @@ _PHRASES = [
     (r"Así funcionaría en una partida de verdad\.", "That's how it would work in a real game."),
     (r"^Preparando la simulación$", "Preparing the simulation"),
     (r"Buscando una partida de prueba\.\.\.", "Finding a test match..."),
+    # ---- tus runas, resumen de partida
+    (rf"Guardé tus runas para {N}: las usaré siempre con este campeón\.", r"Saved your runes for \1: I'll always use them with this champion."),
+    (rf"Olvidé tus runas de {N}: vuelvo a usar las que más ganan\.", r"Forgot your runes for \1: back to the highest win rate ones."),
+    (r"tus runas guardadas", "your saved runes"),
+    (r"No pude hacer el resumen de la partida: ", "Couldn't build the game summary: "),
 ]
 _COMPILED = [(re.compile(p), r) for p, r in _PHRASES]
 

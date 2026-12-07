@@ -16,6 +16,12 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Tú decides entre 3 opciones**: antes de banear y antes de elegir campeón, la ventana te muestra las 3 mejores opciones con su motivo. Haz clic en una; si no eliges en 10 segundos, tomo la mejor. Se puede apagar o cambiar el tiempo en **Ajustes**.
 - **Runas**: la página con mejor win rate para tu campeón **contra tu rival**. Si op.gg falla, usa las recomendadas por Riot.
 - **Objetos**: crea un set de objetos en la tienda del juego para tu campeón: inicio, núcleo con mejor win rate contra tu rival, botas según el daño enemigo y objetos **contra su equipo** (anticuración si tienen curación, resistencia mágica o armadura si tienen mucho AP o AD). Se ajusta mientras eligen los enemigos y no toca tus otros sets. Si abres LoL Buddy con la partida ya empezada, lee los equipos de la partida y lo pone igual.
+- **Tus propias runas**: si cambias las runas en el cliente, pulsa **Guardar mis runas actuales** (tarjeta de Runas en *En vivo*) y las usaré siempre con ese campeón en vez de las de op.gg. Se olvidan desde la misma tarjeta o en **Ajustes**.
+- **Resumen al terminar cada partida**: tu KDA, súbditos, daño y visión por minuto comparados con tus medias (con ese campeón o en esa línea) y con la media mundial de op.gg, más un consejo sobre tu peor número.
+- **Estadísticas**: pestaña con tu rango y LP de Solo/Dúo y Flexible, cuánto LP ganas y pierdes de media, cuántas partidas te faltan para subir de división a tu ritmo, tus últimas partidas, tu win rate por campeón y por línea, tu racha y la tendencia. El LP se guarda en `progreso.json` (junto a `config.json`).
+- **Ayuda en partida** (API oficial de Riot *Live Client Data*, solo información): te avisa cuando un enemigo compra un objeto clave (Zhonya, Ángel de la Guarda, Fajín de Mercurio, Velo...) o va muy fuerte, y te recomienda tu próximo objeto según cómo va la partida (anticuración, resistencias, penetración o el siguiente de tu set). LoL Buddy no juega por ti.
+- **Notificación de Windows** (o de Mac) cuando se encuentra partida.
+- **Sugerencias para ampliar tu lista**: en *Mains*, 3 campeones por línea que ganan mucho ahora y se parecen a tus mains; un clic y los añades.
 - **Hechizos**: Flash en **D** o en **F**, como prefieras **en cada línea** (por defecto D), y el mejor segundo hechizo en la otra tecla (Castigo en jungla).
 - **Orden de habilidades**: en *En vivo* te dice qué habilidad subir en cada nivel (1-18) y cuál maximizar primero.
 - **Guía "Cómo disfrutar mejor la app"**: se abre la primera vez y te ayuda a poner tus mains, tus first picks y tus ajustes paso a paso. Puedes volver a abrirla desde el menú.
@@ -73,6 +79,10 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `aviso_matchup` / `matchup_dificil` | avisa con consejos si tu campeón gana menos de `matchup_dificil` (47 %) contra tu rival |
 | `aram_auto` / `aram_reroll` | ARAM: toma del banco un campeón mejor que el tuyo; si no hay y el tuyo gana poco, usa una tirada |
 | `aviso_descanso` | `true` = tras 3 derrotas seguidas sugiere un descanso |
+| `resumen_partida` | `true` = al terminar cada partida, muestra tu resumen con un consejo |
+| `ayuda_partida` | `true` = en partida, avisos de objetos clave del enemigo y próximo objeto recomendado (solo información) |
+| `notificaciones` | `true` = notificación del sistema cuando se encuentra partida |
+| `runas_propias` | Tus runas guardadas por campeón (se guardan desde *En vivo*; tienen prioridad sobre op.gg) |
 | `idioma` | `"es"` (español) o `"en"` (inglés) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
@@ -101,11 +111,13 @@ Al publicar una versión, GitHub Actions compila la de Mac solo (en una Mac con 
 | `app.py` | Ventana / servidor local de la interfaz |
 | `ui.html` | La interfaz |
 | `lol_auto.py` | El bot: conexión con el cliente (LCU), op.gg, baneo, pick, runas, hechizos |
+| `extras.py` | Resumen de partida, estadísticas y LP, ayuda en partida, notificaciones y sugerencias |
 | `simular.py` | Selección de campeón simulada para probar |
 | `updater.py` | Busca versiones nuevas en GitHub Releases y las instala al pulsar Actualizar |
 | `preflight.py` | Comprobaciones al arrancar (navegador, League) e instalación con winget en Windows |
 | `compilar.bat` / `compilar_mac.sh` | Compilan la versión de Windows / Mac |
 | `config.json` | Tus mains y ajustes |
+| `progreso.json` | Tu LP tras cada clasificatoria (se crea solo; no se sube a GitHub) |
 | `icono.ico` | Icono |
 
 ## Aviso

@@ -1,0 +1,558 @@
+"""
+LoL Buddy - extras fuera de la seleccion de campeon
+  - resumen al terminar cada partida (KDA, subditos, dano y vision contra tus medias)
+  - estadisticas de tus partidas y seguimiento de LP (progreso.json, junto a config.json)
+  - ayuda en partida con la API oficial de Riot (Live Client Data, solo lectura: avisa, no juega)
+  - notificaciones del sistema al encontrar partida
+  - campeones parecidos a tus mains para ampliar tu lista
+"""
+import json
+import math
+import os
+import re
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+from i18n import LANG
+
+MAC = sys.platform == "darwin"
+RIFT_QUEUES = {400, 420, 430, 440, 480, 490}
+RANKED_QUEUES = {420: "RANKED_SOLO_5x5", 440: "RANKED_FLEX_SR"}
+TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]
+DIVS = ["IV", "III", "II", "I"]
+LIVE_URL = os.environ.get("LOLAUTO_LIVE_URL", "https://127.0.0.1:2999/liveclientdata/allgamedata")
+
+
+def T(es, en):
+    return en if LANG["code"] == "en" else es
+
+
+# ---------------------------------------------------------------- partidas del historial
+def game_lane(me):
+    """Linea en la que jugaste esa partida (segun el cliente)."""
+    if 11 in (me.get("spell1Id"), me.get("spell2Id")):
+        return "JUNGLE"   # con Aplastar eres la jungla aunque el cliente diga otra cosa
+    tl = me.get("timeline") or {}
+    lane, role = (tl.get("lane") or "").upper(), (tl.get("role") or "").upper()
+    if lane == "TOP":
+        return "TOP"
+    if lane == "JUNGLE":
+        return "JUNGLE"
+    if lane in ("MIDDLE", "MID"):
+        return "MID"
+    if lane in ("BOTTOM", "BOT"):
+        return "SUPPORT" if "SUPPORT" in role else "ADC"
+    return None
+
+
+def game_stats(me):
+    st = me.get("stats") or {}
+    return {"k": st.get("kills", 0), "d": st.get("deaths", 0), "a": st.get("assists", 0),
+            "cs": st.get("totalMinionsKilled", 0) + st.get("neutralMinionsKilled", 0),
+            "dmg": st.get("totalDamageDealtToChampions", 0), "vis": st.get("visionScore", 0),
+            "gold": st.get("goldEarned", 0), "lane": game_lane(me)}
+
+
+def kda(k, d, a):
+    return (k + a) / max(1, d)
+
+
+def per_min(g, key):
+    return g.get(key, 0) / max(1.0, g["secs"] / 60)
+
+
+def avg(values):
+    values = list(values)
+    return sum(values) / len(values) if values else None
+
+
+def game_summary(bot, g):
+    """Resumen de una partida: tus numeros contra tus medias y un consejo para mejorar."""
+    if "k" not in g or (g["queue"] not in RIFT_QUEUES and g["queue"] != 450):
+        return None
+    mins = g["secs"] / 60
+    rift = g["queue"] in RIFT_QUEUES
+    others = [x for x in bot.history if x["id"] != g["id"] and "k" in x
+              and ((x["queue"] in RIFT_QUEUES) == rift) and (rift or x["queue"] == 450)]
+    same = [x for x in others if x["champ"] == g["champ"]]
+    if len(same) >= 3:
+        base, basis = same, T(f"tu media con {bot.name(g['champ'])}", f"your average on {bot.name(g['champ'])}")
+    else:
+        same_lane = [x for x in others if g.get("lane") and x.get("lane") == g["lane"]]
+        base = same_lane if len(same_lane) >= 3 else others
+        basis = T("tu media en esa línea", "your average in that lane") if base is same_lane else T(
+            "tu media", "your average")
+    my_kda = kda(g["k"], g["d"], g["a"])
+    metrics = [{"k": "kda", "v": round(my_kda, 2), "avg": None}]
+    if base:
+        metrics[0]["avg"] = round(avg(kda(x["k"], x["d"], x["a"]) for x in base), 2)
+    for key in ("cs", "dmg", "vis"):
+        v = per_min(g, key)
+        a = avg(per_min(x, key) for x in base) if base else None
+        metrics.append({"k": key, "v": round(v, 1 if key != "dmg" else 0), "avg": None if a is None else round(a, 1 if key != "dmg" else 0)})
+    m = {x["k"]: x for x in metrics}
+    world = None
+    if rift and g.get("lane"):
+        try:
+            for c in bot.stats.all_champions():
+                if c["id"] == g["champ"]:
+                    p = next((p for p in c.get("positions") or [] if p["name"] == g["lane"]), None)
+                    world = round(((p or {}).get("stats") or {}).get("kda") or (c.get("average_stats") or {}).get("kda") or 0, 2) or None
+        except Exception:
+            world = None
+    lane = g.get("lane")
+    deaths_avg = avg(x["d"] for x in base) if base else None
+    cs, cs_avg = m["cs"]["v"], m["cs"]["avg"]
+    vis, vis_avg = m["vis"]["v"], m["vis"]["avg"]
+    dmg, dmg_avg = m["dmg"]["v"], m["dmg"]["avg"]
+    issues = []   # (gravedad, consejo): se da el del peor numero
+    if g["d"] >= 7 and (deaths_avg is None or g["d"] >= deaths_avg * 1.3):
+        issues.append((g["d"] / max(deaths_avg or 5, 1), T(
+            f"Moriste {g['d']} veces" + (f" (sueles morir {deaths_avg:.0f})" if deaths_avg else "") +
+            ". Antes de pelear mira el minimapa: si faltan enemigos, juega más atrás.",
+            f"You died {g['d']} times" + (f" (you usually die {deaths_avg:.0f})" if deaths_avg else "") +
+            ". Check the minimap before fighting: if enemies are missing, play safer.")))
+    if rift and lane != "SUPPORT" and cs and (cs_avg and cs < cs_avg * 0.85 or cs < (4.0 if lane == "JUNGLE" else 5.0)):
+        issues.append((max((cs_avg or 6) / cs, 1.3), T(
+            f"Hiciste {cs:.1f} súbditos por minuto" + (f" (tu media: {cs_avg:.1f})" if cs_avg else "") +
+            ". Entre peleas vuelve a farmear: una oleada vale casi tanto oro como un asesinato.",
+            f"You got {cs:.1f} CS per minute" + (f" (your average: {cs_avg:.1f})" if cs_avg else "") +
+            ". Between fights go back to farming: a wave is worth almost as much gold as a kill.")))
+    low_vis = vis_avg and vis < vis_avg * 0.7
+    if rift and (low_vis or lane in ("SUPPORT", "JUNGLE") and vis < 1.0):
+        issues.append((max((vis_avg or 1) / max(vis, 0.1), 1.25), T(
+            f"Tu visión fue baja ({vis:.1f} por minuto" + (f"; tu media: {vis_avg:.1f}" if vis_avg else "") +
+            "). Compra Centinelas de control y usa tu abalorio cada vez que esté listo.",
+            f"Your vision was low ({vis:.1f} per minute" + (f"; your average: {vis_avg:.1f}" if vis_avg else "") +
+            "). Buy Control Wards and use your trinket whenever it's ready.")))
+    if dmg_avg and dmg and dmg < dmg_avg * 0.75:
+        issues.append((dmg_avg / dmg, T(
+            f"Hiciste {dmg:.0f} de daño a campeones por minuto (tu media: {dmg_avg:.0f}): "
+            "después del minuto 15 únete a las peleas de tu equipo.",
+            f"You dealt {dmg:.0f} damage to champions per minute (your average: {dmg_avg:.0f}): "
+            "after minute 15 join your team's fights.")))
+    if mins < 15:
+        tip = T("Partida muy corta: no saco conclusiones de esta.", "Very short game: no conclusions from this one.")
+    elif issues:
+        tip = max(issues)[1]
+    elif world and my_kda >= world:
+        tip = T(f"Buena partida: tu KDA ({my_kda:.1f}) supera la media mundial de {bot.name(g['champ'])} ({world:.1f}).",
+                f"Good game: your KDA ({my_kda:.1f}) beats the worldwide average for {bot.name(g['champ'])} ({world:.1f}).")
+    else:
+        tip = T("Sin errores graves en tus números. Sigue así.", "No big problems in your numbers. Keep it up.")
+    return {"id": g["id"], "champ": g["champ"], "win": g["win"], "lane": lane, "queue": g["queue"],
+            "mins": round(mins, 1), "k": g["k"], "d": g["d"], "a": g["a"], "world_kda": world,
+            "metrics": metrics, "basis": basis, "tip": tip, "when": g["when"] + g["secs"]}
+
+
+def summary_log(bot, s):
+    res = T("Victoria", "Victory") if s["win"] else T("Derrota", "Defeat")
+    return T(f"Resumen de tu partida ({res} con {bot.name(s['champ'])}, {s['mins']:.0f} min): "
+             f"{s['k']}/{s['d']}/{s['a']}. {s['tip']}",
+             f"Game summary ({res} with {bot.name(s['champ'])}, {s['mins']:.0f} min): "
+             f"{s['k']}/{s['d']}/{s['a']}. {s['tip']}")
+
+
+# ---------------------------------------------------------------- LP (clasificatorias)
+def abs_lp(tier, division, lp):
+    """Puntos totales desde Hierro IV, para restar dos rangos aunque cambies de division."""
+    if tier not in TIERS:
+        return None
+    t = TIERS.index(tier)
+    if t >= 7:   # Maestro o mas: no hay divisiones
+        return 7 * 400 + (lp or 0)
+    return t * 400 + (DIVS.index(division) if division in DIVS else 0) * 100 + (lp or 0)
+
+
+class Progress:
+    """Guarda tu rango tras cada partida (progreso.json) para saber cuanto LP ganas y pierdes."""
+
+    def __init__(self, folder):
+        self.path = os.path.join(folder, "progreso.json")
+        self.lock = threading.Lock()
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                self.data = json.load(f)
+        except (OSError, ValueError):
+            self.data = {}
+        self.data.setdefault("snap", {})
+        self.data.setdefault("games", [])
+        self.current = {}
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.data, f)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+
+    def update(self, lcu, log=None):
+        """Lee tu rango; si jugaste una clasificatoria desde la ultima vez, apunta cuanto LP cambio.
+        Devuelve las colas en las que hubo una partida nueva."""
+        r = lcu.get("/lol-ranked/v1/current-ranked-stats") or {}
+        changed = []
+        with self.lock:
+            for q in r.get("queues") or []:
+                qt = q.get("queueType")
+                if qt not in RANKED_QUEUES.values():
+                    continue
+                cur = {"tier": q.get("tier") or "", "division": q.get("division") or "", "lp": q.get("leaguePoints") or 0,
+                       "wins": q.get("wins") or 0, "losses": q.get("losses") or 0,
+                       "provisional": bool(q.get("isProvisional")), "when": time.time()}
+                self.current[qt] = cur
+                old = self.data["snap"].get(qt)
+                self.data["snap"][qt] = cur
+                if not old:
+                    continue
+                played = (cur["wins"] + cur["losses"]) - (old["wins"] + old["losses"])
+                if played <= 0:
+                    continue
+                a, b = abs_lp(old["tier"], old["division"], old["lp"]), abs_lp(cur["tier"], cur["division"], cur["lp"])
+                won = cur["wins"] > old["wins"]
+                rec = {"q": qt, "when": cur["when"], "win": won, "games": played,
+                       "delta": (b - a) if a is not None and b is not None and played == 1 else None,
+                       "tier": cur["tier"], "division": cur["division"], "lp": cur["lp"]}
+                self.data["games"].append(rec)
+                changed.append(qt)
+                if log and rec["delta"] is not None:
+                    name = T("SoloQ", "Solo/Duo") if qt == "RANKED_SOLO_5x5" else "Flex"
+                    log(T(f"{name}: {'+' if rec['delta'] >= 0 else ''}{rec['delta']} LP "
+                          f"({cur['tier'].title()} {cur['division']} {cur['lp']} LP).",
+                          f"{name}: {'+' if rec['delta'] >= 0 else ''}{rec['delta']} LP "
+                          f"({cur['tier'].title()} {cur['division']} {cur['lp']} LP)."))
+            del self.data["games"][:-300]
+            self.save()
+        return changed
+
+    def view(self):
+        out = []
+        for qt in ("RANKED_SOLO_5x5", "RANKED_FLEX_SR"):
+            cur = self.current.get(qt) or self.data["snap"].get(qt)
+            if not cur or not cur.get("tier") or cur["tier"] in ("", "NONE"):
+                if cur and (cur.get("wins") or cur.get("losses")):
+                    out.append({"q": qt, "tier": None, "wins": cur["wins"], "losses": cur["losses"], "provisional": True})
+                continue
+            recs = [g for g in self.data["games"] if g["q"] == qt]
+            known = [g for g in recs if g.get("delta") is not None]
+            gains = [g["delta"] for g in known if g["win"] and g["delta"] > 0][-15:]
+            losses = [-g["delta"] for g in known if not g["win"] and g["delta"] < 0][-15:]
+            gain, loss = avg(gains), avg(losses)
+            total = cur["wins"] + cur["losses"]
+            last = known[-20:]
+            wr = (sum(g["win"] for g in last) / len(last)) if len(last) >= 5 else (cur["wins"] / total if total else 0.5)
+            to_next = None
+            apex = cur["tier"] in ("MASTER", "GRANDMASTER", "CHALLENGER")
+            if gain and not apex:
+                net = wr * gain - (1 - wr) * (loss or gain)
+                need = max(1, 100 - cur["lp"])
+                to_next = math.ceil(need / net) if net > 0.5 else None
+            out.append({"q": qt, "tier": cur["tier"], "division": "" if apex else cur["division"], "lp": cur["lp"],
+                        "wins": cur["wins"], "losses": cur["losses"], "provisional": cur.get("provisional", False),
+                        "gain": round(gain) if gain else None, "loss": round(loss) if loss else None,
+                        "to_next": to_next, "wr_recent": round(wr, 3),
+                        "recent": [{"win": g["win"], "delta": g["delta"], "when": g["when"]} for g in recs[-12:]],
+                        "line": [abs_lp(g["tier"], g["division"], g["lp"]) for g in recs[-30:]]})
+        return out
+
+
+# ---------------------------------------------------------------- pagina de estadisticas
+def stats_page(bot, progress):
+    games = [g for g in bot.history if g["queue"] in RIFT_QUEUES and "k" in g]
+    out = {"games": len(games), "ranked": progress.view() if progress else []}
+    if not games:
+        return out
+    wins = sum(g["win"] for g in games)
+    out["wins"] = wins
+    out["kda"] = round(kda(sum(g["k"] for g in games), sum(g["d"] for g in games), sum(g["a"] for g in games)), 2)
+    lane_games = [g for g in games if g.get("lane") != "SUPPORT"]
+    out["cs"] = round(avg(per_min(g, "cs") for g in lane_games), 1) if lane_games else None
+    # racha actual (de la mas nueva hacia atras)
+    first = games[0]["win"]
+    n = 0
+    for g in games:
+        if g["win"] != first:
+            break
+        n += 1
+    out["streak"] = {"win": first, "n": n}
+    out["last"] = [{"id": g["id"], "champ": g["champ"], "win": g["win"], "k": g["k"], "d": g["d"], "a": g["a"],
+                    "lane": g.get("lane"), "queue": g["queue"], "when": g["when"], "mins": round(g["secs"] / 60)}
+                   for g in games[:20]]
+    champs = {}
+    for g in games:
+        c = champs.setdefault(g["champ"], {"id": g["champ"], "games": 0, "wins": 0, "k": 0, "d": 0, "a": 0})
+        c["games"] += 1
+        c["wins"] += g["win"]
+        c["k"] += g["k"]; c["d"] += g["d"]; c["a"] += g["a"]
+    out["champs"] = sorted(({"id": c["id"], "games": c["games"], "wins": c["wins"],
+                             "kda": round(kda(c["k"], c["d"], c["a"]), 2)} for c in champs.values()),
+                           key=lambda c: (-c["games"], -c["wins"]))[:12]
+    lanes = {}
+    for g in games:
+        if g.get("lane"):
+            ln = lanes.setdefault(g["lane"], [0, 0])
+            ln[0] += g["win"]
+            ln[1] += 1
+    out["lanes"] = [{"lane": k, "wins": v[0], "games": v[1]} for k, v in
+                    sorted(lanes.items(), key=lambda kv: -kv[1][1])]
+    # tendencia: win rate de las ultimas 10 partidas, partida a partida (de la mas vieja a la mas nueva)
+    seq = [g["win"] for g in reversed(games[:60])]
+    out["trend"] = [round(sum(seq[max(0, i - 9):i + 1]) / len(seq[max(0, i - 9):i + 1]), 3)
+                    for i in range(len(seq))][9:] if len(seq) >= 10 else []
+    return out
+
+
+# ---------------------------------------------------------------- ayuda en partida (Live Client Data)
+# Objetos que cambian como tienes que pelear contra quien los compra
+KEY_ITEMS = {
+    3157: ("puede volverse invulnerable 2,5 s: no gastes tu definitiva justo cuando lo active.",
+           "can go invulnerable for 2.5 s: don't waste your ultimate right when they use it."),
+    3140: ("puede quitarse un control: guarda tu inmovilización para después de que lo use.",
+           "can remove a crowd control: save your CC for after they use it."),
+    3139: ("puede quitarse un control: guarda tu inmovilización para después de que lo use.",
+           "can remove a crowd control: save your CC for after they use it."),
+    6035: ("puede quitarse un control: guarda tu inmovilización para después de que lo use.",
+           "can remove a crowd control: save your CC for after they use it."),
+    3026: ("revive una vez: no lo persigas hasta su torre para rematarlo.",
+           "revives once: don't chase them under their tower to finish them."),
+    3102: ("tiene un escudo que bloquea una habilidad: rómpelo con una habilidad barata antes de la importante.",
+           "has a shield that blocks one ability: break it with a cheap one before the important one."),
+    3814: ("tiene un escudo que bloquea una habilidad: rómpelo con una habilidad barata antes de la importante.",
+           "has a shield that blocks one ability: break it with a cheap one before the important one."),
+    3075: ("devuelve daño a los ataques básicos y corta la curación.", "reflects damage from basic attacks and cuts healing."),
+}
+ANTIHEAL_DONE = {3165, 3033, 3075, 3011, 6609, 3123, 3916, 3076}
+HEALERS = {16, 350, 266, 8, 517, 36, 19, 9, 50, 233, 267, 37, 147, 235, 420, 2, 57, 154, 106, 48, 75,
+           39, 114, 360, 902, 427, 141, 234, 200, 887, 82, 223}
+ARMOR_PEN = {3036, 6694, 3033, 3071, 6676}     # Lord Dominik, Serylda, Recordatorio Letal, Cuchilla Negra...
+MAGIC_PEN = {3135, 3137, 4645, 3020}            # Baculo del Vacio, Floracion Maldita, Llama Sombria...
+COUNTER = {   # objeto defensivo razonable segun tu clase
+    "mage": {"heal": 3165, "mr": 3102, "armor": 3157, "pen_ar": None, "pen_mr": 3135},
+    "marksman": {"heal": 3033, "mr": 3139, "armor": 3026, "pen_ar": 3036, "pen_mr": None},
+    "assassin": {"heal": 6609, "mr": 3156, "armor": 3026, "pen_ar": 6694, "pen_mr": 3135},
+    "fighter": {"heal": 6609, "mr": 3156, "armor": 6333, "pen_ar": 3071, "pen_mr": None},
+    "tank": {"heal": 3075, "mr": 4401, "armor": 3075, "pen_ar": None, "pen_mr": None},
+    "support": {"heal": 3916, "mr": 3222, "armor": 3190, "pen_ar": None, "pen_mr": None},
+}
+_NOVERIFY = ssl.create_default_context()
+_NOVERIFY.check_hostname = False
+_NOVERIFY.verify_mode = ssl.CERT_NONE   # la API del juego (127.0.0.1:2999) usa un certificado propio
+
+
+class LiveGame:
+    """Lee la partida en curso cada pocos segundos con la API oficial del juego (solo lectura)."""
+
+    def __init__(self, bot, log):
+        self.bot = bot
+        self.log = log
+        self.busy = False
+        self.next_at = 0
+        self.reset()
+
+    def reset(self):
+        self.seen = set()          # (jugador, objeto) ya visto
+        self.fed = set()           # jugadores enemigos que ya avisamos que van fuertes
+        self.alerts = []
+        self.tip = None
+        self.started = False
+        self.game_time = 0
+
+    def view(self):
+        if not self.started:
+            return None
+        return {"alerts": self.alerts[-6:][::-1], "tip": self.tip, "time": self.game_time}
+
+    def poll(self, in_game):
+        if not in_game:
+            if self.started:
+                self.reset()
+            return
+        if self.busy or time.time() < self.next_at or not self.bot.cfg.get("ayuda_partida", True):
+            return
+        self.busy = True
+        threading.Thread(target=self._poll, daemon=True).start()
+
+    def _poll(self):
+        try:
+            with urllib.request.urlopen(LIVE_URL, context=_NOVERIFY, timeout=2) as r:
+                data = json.loads(r.read())
+            self.update(data)
+            self.next_at = time.time() + 4
+        except Exception:
+            self.next_at = time.time() + 5   # la partida aun carga (o no hay partida): se reintenta
+        finally:
+            self.busy = False
+
+    def champ_id(self, p):
+        raw = p.get("rawChampionName") or ""
+        if "displayname_" in raw:
+            cid = self.bot.champ_by_name.get(raw.split("displayname_", 1)[1].lower().replace("_", ""))
+            if cid:
+                return cid
+        return self.bot.champ_by_name.get(re.sub(r"[^a-z0-9]", "", (p.get("championName") or "").lower()))
+
+    def update(self, data):
+        bot = self.bot
+        players = data.get("allPlayers") or []
+        ap = data.get("activePlayer") or {}
+        my_ids = {ap.get("riotId"), ap.get("summonerName")} - {None, ""}
+        me = next((p for p in players if {p.get("riotId"), p.get("summonerName")} & my_ids), None)
+        if not me:
+            return
+        self.game_time = (data.get("gameData") or {}).get("gameTime") or 0
+        first = not self.started
+        self.started = True
+        items = bot.item_data()
+        my_cid = self.champ_id(me)
+        my_items = {i.get("itemID") for i in me.get("items") or []}
+        enemies = [p for p in players if p.get("team") != me.get("team")]
+        name = lambda p: bot.name(self.champ_id(p)) if self.champ_id(p) else (p.get("championName") or "?")
+        # objetos clave y enemigos que van muy fuertes
+        for p in enemies:
+            who = p.get("riotId") or p.get("summonerName") or p.get("championName")
+            for it in p.get("items") or []:
+                iid = it.get("itemID")
+                key = (who, iid)
+                if key in self.seen:
+                    continue
+                self.seen.add(key)
+                text = None
+                if iid in KEY_ITEMS:
+                    text = T(*KEY_ITEMS[iid])
+                elif iid in ANTIHEAL_DONE and my_cid in HEALERS and (items.get(iid) or {}).get("priceTotal", 0) >= 2000:
+                    text = T("compró anticuración: tus curaciones valen menos contra él.",
+                             "bought anti-heal: your healing is weaker against them.")
+                if text and not (first and self.game_time > 90):   # al abrir a mitad de partida no se avisa lo viejo
+                    iname = (items.get(iid) or {}).get("name") or it.get("displayName") or str(iid)
+                    self.add_alert(self.champ_id(p), iid, T(f"{name(p)} compró {iname}: {text}",
+                                                            f"{name(p)} bought {iname}: {text}"))
+            sc = p.get("scores") or {}
+            k, d = sc.get("kills", 0), sc.get("deaths", 0)
+            if k >= 5 and k - d >= 4 and who not in self.fed:
+                self.fed.add(who)
+                if not first or self.game_time < 90:
+                    self.add_alert(self.champ_id(p), None, T(
+                        f"{name(p)} va muy fuerte ({k}/{d}/{sc.get('assists', 0)}): no pelees contra él a solas.",
+                        f"{name(p)} is very fed ({k}/{d}/{sc.get('assists', 0)}): don't fight them alone."))
+        self.tip = self.next_item(my_cid, my_items, enemies, items)
+
+    def add_alert(self, cid, iid, text):
+        self.alerts.append({"champ": cid, "item": iid, "text": text, "t": round(self.game_time)})
+        self.log(text)
+
+    def next_item(self, my_cid, mine, enemies, items):
+        """Proximo objeto recomendado segun como va la partida (solo un consejo)."""
+        bot = self.bot
+        if not my_cid:
+            return None
+        info = bot.champ_info(my_cid)
+        role = next((r for r in info["roles"] if r in COUNTER), "fighter")
+        if info["dmg"] == "kMagic" and role in ("fighter", "assassin"):
+            role = "mage"
+        cats = lambda i: set((items.get(i) or {}).get("categories") or [])
+        has = lambda cat: any(cat in cats(i) and "Boots" not in cats(i) for i in mine)
+        ok = lambda i: i and i in items and i not in mine
+
+        def out(iid, why):
+            return {"item": iid, "name": items[iid].get("name", str(iid)), "why": why}
+
+        fed = sorted(enemies, key=lambda p: -((p.get("scores") or {}).get("kills", 0) - (p.get("scores") or {}).get("deaths", 0)))
+        top = fed[0] if fed else None
+        top_k = (top.get("scores") or {}).get("kills", 0) if top else 0
+        healers = [p for p in enemies if self.champ_id(p) in HEALERS]
+        if healers and self.game_time > 600 and not (mine & ANTIHEAL_DONE) and ok(COUNTER[role]["heal"]):
+            names = ", ".join(bot.name(self.champ_id(p)) for p in healers[:2])
+            return out(COUNTER[role]["heal"], T(f"anticuración: {names} se curan mucho.", f"anti-heal: {names} heal a lot."))
+        if top and top_k >= 4:
+            dmg = bot.champ_info(self.champ_id(top))["dmg"] if self.champ_id(top) else ""
+            tname = bot.name(self.champ_id(top))
+            if dmg == "kMagic" and not has("SpellBlock") and ok(COUNTER[role]["mr"]):
+                return out(COUNTER[role]["mr"], T(f"resistencia mágica: {tname} va fuerte y hace daño mágico.",
+                                                  f"magic resist: {tname} is fed and deals magic damage."))
+            if dmg == "kPhysical" and not has("Armor") and ok(COUNTER[role]["armor"]):
+                return out(COUNTER[role]["armor"], T(f"armadura: {tname} va fuerte y hace daño físico.",
+                                                     f"armor: {tname} is fed and deals physical damage."))
+        armor = sum(1 for p in enemies for i in p.get("items") or [] if "Armor" in cats(i.get("itemID")) and
+                    (items.get(i.get("itemID")) or {}).get("priceTotal", 0) >= 2000)
+        mres = sum(1 for p in enemies for i in p.get("items") or [] if "SpellBlock" in cats(i.get("itemID")) and
+                   (items.get(i.get("itemID")) or {}).get("priceTotal", 0) >= 2000)
+        if armor >= 4 and info["dmg"] == "kPhysical" and not (mine & ARMOR_PEN) and ok(COUNTER[role]["pen_ar"]):
+            return out(COUNTER[role]["pen_ar"], T("penetración de armadura: el equipo enemigo compra mucha armadura.",
+                                                  "armor penetration: the enemy team is building a lot of armor."))
+        if mres >= 4 and info["dmg"] == "kMagic" and not (mine & MAGIC_PEN) and ok(COUNTER[role]["pen_mr"]):
+            return out(COUNTER[role]["pen_mr"], T("penetración mágica: el equipo enemigo compra mucha resistencia mágica.",
+                                                  "magic penetration: the enemy team is building a lot of magic resist."))
+        for b in bot.view.get("items") or []:
+            if b.get("t", "").lower().startswith(("inicio", "start")):
+                continue
+            for iid in b.get("ids") or []:
+                if ok(iid) and (items[iid].get("priceTotal", 0) >= 900):
+                    return out(iid, T("el siguiente de tu set de objetos.", "the next one from your item set."))
+        return None
+
+
+# ---------------------------------------------------------------- notificaciones del sistema
+def notify(title, text):
+    """Notificacion de Windows (o de Mac). No bloquea y si falla no pasa nada."""
+    def run():
+        try:
+            if MAC:
+                subprocess.run(["osascript", "-e", "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run",
+                                title, text], timeout=10, capture_output=True)
+                return
+            ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
+                  "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null;"
+                  "$e = [Security.SecurityElement];"
+                  "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
+                  "$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>' + $e::Escape($env:LB_TITLE) + "
+                  "'</text><text>' + $e::Escape($env:LB_TEXT) + '</text></binding></visual><audio silent=\"false\"/></toast>');"
+                  "$t = New-Object Windows.UI.Notifications.ToastNotification $x;"
+                  "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+                  "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)")
+            env = dict(os.environ, LB_TITLE=title, LB_TEXT=text)
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
+                           env=env, timeout=20, capture_output=True, creationflags=0x08000000)
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ---------------------------------------------------------------- campeones para ampliar tu lista
+def suggestions(bot, owned=None):
+    """Por linea: 3 campeones buenos ahora mismo y parecidos a tus mains de esa linea."""
+    min_play = max(300, int(bot.cfg.get("min_partidas", 1000)))
+    out = {}
+    for lane in ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT"):
+        mains = bot.mains(lane)
+        avoid = set(mains)
+        table = bot.stats.lane_table(lane)
+        like = {}
+        for m in mains:
+            i = bot.champ_info(m)
+            if i["roles"]:
+                like.setdefault(i["roles"][0], m)
+        cands = []
+        for cid, st in table.items():
+            if cid in avoid or st.get("play", 0) < min_play or st.get("role_rate", 0) < 0.5:
+                continue
+            wr = (st["win_rate"] * st["play"] + 0.5 * 150) / (st["play"] + 150)
+            score, why = wr, None
+            if like:
+                roles = bot.champ_info(cid)["roles"]
+                twin = next((like[r] for r in roles[:1] if r in like), None) or next((like[r] for r in roles if r in like), None)
+                if twin:
+                    score += 0.012
+                    why = T(f"parecido a tu {bot.name(twin)}", f"similar to your {bot.name(twin)}")
+            mine = bot.my_stats.get(cid)
+            if mine and mine[1] >= 3:
+                score += max(-0.02, min(0.02, (mine[0] / mine[1] - 0.5) * 0.1))
+            cands.append((score, cid, st["win_rate"], why))
+        cands.sort(reverse=True)
+        out[lane] = [{"id": cid, "wr": round(wr, 4), "why": why, "owned": owned is None or cid in owned}
+                     for _, cid, wr, why in cands[:3]]
+    return out

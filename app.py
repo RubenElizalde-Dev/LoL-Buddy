@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -52,6 +52,7 @@ DEFAULT_CONFIG = {
     "dar_opciones": True, "opciones_segundos": 10, "avisar_al_elegir": True, "skin_aleatoria": True,
     "historial_propio": True, "composicion_equipo": True, "sinergia": True, "aviso_matchup": True,
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
+    "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -63,6 +64,7 @@ EDITABLE = {
     "dar_opciones": bool, "opciones_segundos": float, "avisar_al_elegir": bool, "skin_aleatoria": bool,
     "historial_propio": bool, "composicion_equipo": bool, "sinergia": bool, "aviso_matchup": bool,
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
+    "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
 }
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
@@ -218,6 +220,9 @@ class App:
             "view": self.view_tr(shown.view) if shown else None,
             "rest": self.bot.rest_hint if self.bot else None,
             "my_stats": self.bot.my_stats if self.bot else {},
+            "last_game": self.bot.last_game if self.bot else None,
+            "live": self.bot.live.view() if self.bot and self.phase == "InProgress" else None,
+            "history_at": self.bot.history_at if self.bot else 0,
             "setup": self.setup.state(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
         }
@@ -254,6 +259,9 @@ class App:
             if "flash_tecla" in changes:
                 self.cfg["flash_tecla"] = {lane: ("F" if str((changes["flash_tecla"] or {}).get(lane, "D")).upper() == "F" else "D")
                                            for lane in LANES}
+            if "runas_propias" in changes:   # solo se pueden quitar desde aqui (se guardan desde la seleccion)
+                keep = {str(k) for k in (changes["runas_propias"] or {})}
+                self.cfg["runas_propias"] = {k: v for k, v in (self.cfg.get("runas_propias") or {}).items() if k in keep}
             if "idioma" in changes:
                 self.cfg["idioma"] = "en" if changes["idioma"] == "en" else "es"
                 L.LANG["code"] = self.cfg["idioma"]
@@ -275,6 +283,39 @@ class App:
             write_config(self.cfg)
         L.log("Ajustes restablecidos a los de fábrica (tus mains y first picks no se tocaron).")
 
+    def own_runes(self, data):
+        if not self.bot:
+            return {"ok": False}
+        with self.lock:
+            if data.get("action") == "save":
+                cid = self.bot.save_own_runes()
+            else:
+                cid = self.bot.forget_own_runes(int(data.get("id") or 0)) and int(data.get("id") or 0)
+            if cid:
+                write_config(self.cfg)
+        return {"ok": bool(cid), "config": self.cfg}
+
+    def stats_page(self):
+        if not self.bot:
+            return {}
+        return L.X.stats_page(self.bot, self.bot.progress)
+
+    def suggestions(self):
+        if not self.bot:
+            return {}
+        hit = getattr(self, "_sugg", None)
+        key = (json.dumps(self.cfg.get("mains"), sort_keys=True), self.bot.history_at)
+        if hit and hit[0] == key and time.time() - hit[1] < 3600:
+            return hit[2]
+        try:
+            owned = {c["id"] for c in self.lcu.get("/lol-champions/v1/owned-champions-minimal") or []
+                     if (c.get("ownership") or {}).get("owned", True)}
+        except Exception:
+            owned = None
+        data = L.X.suggestions(self.bot, owned or None)
+        self._sugg = (key, time.time(), data)
+        return data
+
     def set_running(self, value):
         self.running = bool(value)
         self.cfg["activo"] = self.running
@@ -291,7 +332,7 @@ class App:
             try:
                 cfg = copy.deepcopy(self.cfg)
                 cfg.update(pick_delay_seconds=0, accept_delay_seconds=0, ban_delay_seconds=0,
-                           ban_retry_seconds=0)
+                           ban_retry_seconds=0, notificaciones=False)
                 fake = simular.FakeLCU(self.lcu, lane)
                 self.sim_fake = fake
                 bot = L.AutoChampSelect(fake, cfg)
@@ -412,6 +453,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(APP.static or {})
             if u.path == "/api/config":
                 return self.json(APP.cfg)
+            if u.path == "/api/stats":
+                return self.json(APP.stats_page())
+            if u.path == "/api/suggestions":
+                return self.json(APP.suggestions())
             if u.path == "/asset":
                 p = (q.get("p") or [""])[0]
                 item = APP.asset(p)
@@ -461,6 +506,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/bye":   # la ventana se esta cerrando (o recargando)
                 APP.bye_at = time.time()
                 return self.json({"ok": True})
+            if self.path == "/api/runes":   # guardar u olvidar tus propias runas de un campeon
+                return self.json(APP.own_runes(data))
             if self.path == "/api/simulate":
                 return self.json({"ok": APP.simulate(data.get("lane", "mid"))})
             self.send(404, b"{}")

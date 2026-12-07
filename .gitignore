@@ -15,3 +15,7 @@ dist/
 dist-mac/
 build-mac/
 LoL-Buddy-mac*.zip
+
+# Tu progreso de LP (se genera al usar el programa)
+progreso.json
+progreso.json.tmp

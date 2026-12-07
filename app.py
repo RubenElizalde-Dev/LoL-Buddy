@@ -526,7 +526,7 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("action") == "unlink":
                     APP.remote.unlink_all()
                 elif data.get("action") == "test":
-                    APP.remote.push("LoL Buddy", remote.T("Así te llegarán los avisos.", "This is how notifications will look."), "lb-test")
+                    APP.remote.test()
                 return self.json(APP.remote.view(with_qr=True))
             if self.path == "/api/simulate":
                 return self.json({"ok": APP.simulate(data.get("lane", "mid"))})

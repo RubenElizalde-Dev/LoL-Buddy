@@ -89,6 +89,14 @@ class Remote:
         """Hay un celular vinculado y la conexion esta lista: se da mas tiempo para elegir."""
         return self.on and self.status == "ready" and bool(self.phones())
 
+    def test(self):
+        """Aviso de prueba, como mucho uno cada 15 s (muchos seguidos hacen que el celular los silencie)."""
+        if time.time() - getattr(self, "_test_at", 0) < 15:
+            return False
+        self._test_at = time.time()
+        self.push("LoL Buddy", T("Así te llegarán los avisos.", "This is how notifications will look."), "lb-test")
+        return True
+
     def unlink_all(self):
         with self.lock:
             self.data = {"token": secrets.token_urlsafe(18), "vapid": format(webpush.new_key(), "064x"), "phones": []}
@@ -336,7 +344,9 @@ class Remote:
         data = {"title": title, "body": body, "tag": tag, "url": self.url, "at": int(time.time() * 1000)}
 
         def go(p):
-            code = webpush.send(p["sub"], data, self.vapid_key, CONTACT, ttl=ttl, topic=tag.replace("-", ""))
+            # Sin "Topic": Google limita mucho los avisos que se reemplazan entre si (unos 20 seguidos y luego
+            # 1 cada 3 minutos). El celular ya reemplaza el aviso anterior por su etiqueta (tag).
+            code = webpush.send(p["sub"], data, self.vapid_key, CONTACT, ttl=ttl)
             if code in (404, 410):   # el celular borro la suscripcion
                 self.remove_phone(p["sub"]["endpoint"])
             elif code not in (200, 201, 202):
@@ -484,8 +494,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.R.remove_phone(str(data.get("endpoint", "")))
                 return self.reply(200, {"ok": True})
             if path == "/r/test":
-                self.R.push("LoL Buddy", T("Así te llegarán los avisos.", "This is how notifications will look."), "lb-test")
-                return self.reply(200, {"ok": True})
+                return self.reply(200, {"ok": self.R.test()})
         except Exception as e:
             return self.reply(500, {"error": str(e)})
         self.reply(404, {})

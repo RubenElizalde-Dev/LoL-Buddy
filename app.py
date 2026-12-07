@@ -30,7 +30,7 @@ import preflight
 import simular
 import updater
 
-VERSION = "1.9.7"
+VERSION = "1.10.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -50,6 +50,8 @@ DEFAULT_CONFIG = {
     "first_pick": {"TOP": [], "JUNGLE": [], "MID": [], "ADC": [], "SUPPORT": []},
     "flash_tecla": {"TOP": "D", "JUNGLE": "D", "MID": "D", "ADC": "D", "SUPPORT": "D"},
     "dar_opciones": True, "opciones_segundos": 10, "avisar_al_elegir": True, "skin_aleatoria": True,
+    "historial_propio": True, "composicion_equipo": True, "sinergia": True, "aviso_matchup": True,
+    "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
 CDRAGON = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/"
@@ -59,6 +61,8 @@ EDITABLE = {
     "rol_principal_minimo": float, "rango_estadisticas": str, "pick_delay_seconds": float,
     "ban_delay_seconds": float, "ban_retry_seconds": float, "accept_delay_seconds": float,
     "dar_opciones": bool, "opciones_segundos": float, "avisar_al_elegir": bool, "skin_aleatoria": bool,
+    "historial_propio": bool, "composicion_equipo": bool, "sinergia": bool, "aviso_matchup": bool,
+    "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
 }
 LANES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 
@@ -70,6 +74,7 @@ class App:
         with open(L.CONFIG_PATH, encoding="utf-8") as f:
             self.cfg = {**DEFAULT_CONFIG, **json.load(f)}
         self.running = self.cfg.get("activo", True)
+        L.LANG["code"] = "en" if self.cfg.get("idioma") == "en" else "es"
         self.lcu = None
         self.bot = None
         self.summoner = None
@@ -208,11 +213,26 @@ class App:
             "running": self.running,
             "simulation": bool(self.sim_bot),
             "sim_running": self.sim_running,
-            "sim_status": self.sim_fake.status() if self.sim_running and self.sim_fake else None,
-            "view": shown.view if shown else None,
+            "sim_status": ({k: L.tr(v) for k, v in self.sim_fake.status().items()}
+                           if self.sim_running and self.sim_fake else None),
+            "view": self.view_tr(shown.view) if shown else None,
+            "rest": self.bot.rest_hint if self.bot else None,
+            "my_stats": self.bot.my_stats if self.bot else {},
             "setup": self.setup.state(),
             "log": [{"id": i, "text": t} for i, t in L.LOG_LINES if i > since],
         }
+
+    @staticmethod
+    def view_tr(view):
+        """Los textos de la seleccion en tu idioma (se escriben en espanol)."""
+        if L.LANG["code"] != "en" or not view:
+            return view
+        v = dict(view)
+        for k in ("reason", "items_note", "rune_source"):
+            v[k] = L.tr(v.get(k))
+        if v.get("choice"):
+            v["choice"] = dict(v["choice"], options=[dict(o, why=L.tr(o.get("why"))) for o in v["choice"]["options"]])
+        return v
 
     def save_config(self, changes):
         with self.lock:
@@ -234,6 +254,11 @@ class App:
             if "flash_tecla" in changes:
                 self.cfg["flash_tecla"] = {lane: ("F" if str((changes["flash_tecla"] or {}).get(lane, "D")).upper() == "F" else "D")
                                            for lane in LANES}
+            if "idioma" in changes:
+                self.cfg["idioma"] = "en" if changes["idioma"] == "en" else "es"
+                L.LANG["code"] = self.cfg["idioma"]
+            if "aviso_descanso" in changes and self.bot:
+                self.bot.check_rest()
             if "rango_estadisticas" in changes and self.bot:
                 self.bot.stats = L.Stats(self.cfg["rango_estadisticas"])
             self.cfg["activo"] = self.running
@@ -242,7 +267,7 @@ class App:
     def reset_settings(self):
         """Vuelve la pestana Ajustes a como venia al descargar la app.
         No toca tus mains, first picks ni campeones a evitar."""
-        keys = [k for k in EDITABLE if k != "tutorial_visto"] + ["flash_tecla", "min_partidas", "min_role_rate"]
+        keys = [k for k in EDITABLE if k not in ("tutorial_visto", "idioma")] + ["flash_tecla", "min_partidas", "min_role_rate"]
         self.save_config({k: json.loads(json.dumps(DEFAULT_CONFIG[k])) for k in keys if k in EDITABLE or k == "flash_tecla"})
         with self.lock:
             for k in ("min_partidas", "min_role_rate"):
@@ -272,6 +297,8 @@ class App:
                 bot = L.AutoChampSelect(fake, cfg)
                 fake.stats = bot.stats
                 bot.champ_name, bot.champ_by_name = self.bot.champ_name, self.bot.champ_by_name
+                # tu historial ya leido (la simulacion no lo vuelve a leer)
+                bot.history, bot.my_stats, bot.history_dirty = self.bot.history, self.bot.my_stats, False
                 fake.names = bot.champ_name
                 self.sim_bot = bot
                 lane_name = {"top": "Top", "jungle": "Jungla", "middle": "Mid", "bottom": "ADC", "utility": "Support"}[lane]

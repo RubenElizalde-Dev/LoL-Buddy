@@ -390,6 +390,25 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .toast.on{transform:none;opacity:1}
 .banner{display:none;margin-bottom:18px;padding:14px 18px;border-radius:10px;border:1px solid rgba(232,64,87,.4);background:rgba(232,64,87,.08);color:#ffb3bf;font-size:13.5px}
 .banner.on{display:block}
+.rest{display:none;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;padding:14px 18px;border-radius:10px;
+  border:1px solid rgba(200,170,110,.35);background:rgba(200,170,110,.07);font-size:13.5px;color:var(--muted)}
+.rest.on{display:flex}
+.rest b{color:var(--gold-hi);margin-right:8px}
+.rest .btn{white-space:nowrap;flex:none}
+.warn{display:none;border-color:rgba(232,64,87,.45)!important}
+.warn.on{display:block}
+.warn .wtop{display:flex;align-items:center;justify-content:flex-start;gap:12px;margin-bottom:10px;text-align:left}
+.warn .wtop img{width:40px;height:40px;border-radius:50%;border:2px solid var(--red)}
+.warn .wtop b{color:#ffb3bf;font-size:14px;flex:1;margin:0}
+.warn ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.6}
+.augs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.augs .g small{display:block;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;font-size:11px;margin-bottom:6px}
+.augs .a{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.augs .a img{width:28px;height:28px;border-radius:6px}
+.augs .a em{font-style:normal;color:var(--muted);font-size:12px;margin-left:auto}
+.mslot .mwr{position:absolute;z-index:2;top:6px;left:6px;font-style:normal;font-size:10.5px;padding:2px 6px;border-radius:6px;
+  background:rgba(5,8,15,.8);border:1px solid var(--line);color:var(--gold-hi)}
+.mslot .mwr.good{color:var(--green)} .mslot .mwr.bad{color:#ff8a9b}
 .setup{display:none;margin-bottom:18px;padding:20px 24px;align-items:center;gap:20px;border-color:rgba(10,200,185,.4)}
 .setup.on{display:flex;flex-wrap:wrap}
 .setup > div:nth-child(2){flex:1;min-width:280px}
@@ -612,6 +631,7 @@ main{container:main / inline-size;min-width:0}
       </div>
     </div>
     <div class="banner" id="banner">No encuentro el cliente de League. Abrelo e inicia sesion; me conecto solo.</div>
+    <div class="rest" id="rest"><div><b>¿Un descanso?</b><span id="restMsg"></span></div><button class="btn ghost" id="restOk">Entendido</button></div>
 
     <div class="live">
       <div class="card hero" id="hero">
@@ -664,6 +684,10 @@ main{container:main / inline-size;min-width:0}
         <div class="rsrc" id="rSrc"></div>
       </div>
     </div>
+
+    <div class="card pad warn" id="warn" style="margin-top:18px"><h3>Matchup difícil</h3><div id="warnBody"></div></div>
+    <div class="card pad" id="aug" style="margin-top:18px;display:none"><h3>Aumentos recomendados (Arena)</h3><div id="augBody"></div>
+      <div class="inote">Los aumentos se eligen dentro de la partida: aquí tienes los que más ganan con tu campeón.</div></div>
 
     <div class="card pad" style="margin-top:18px">
       <h3>Orden de habilidades</h3>
@@ -729,6 +753,10 @@ main{container:main / inline-size;min-width:0}
         <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>Si la linea no tiene campeones en la pestana First pick</small></div>
           <select id="firstPick"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>
         <div id="sliders1"></div></div>
+      <div class="card pad"><h3>Recomendaciones</h3>
+        <div class="opt"><div><b>Idioma / Language</b><small>Español o English</small></div>
+          <select id="lang"><option value="es">Español</option><option value="en">English</option></select></div>
+        <div id="toggles2"></div></div>
       <div class="card pad"><h3>Tiempos</h3><div id="sliders2"></div></div>
       <div class="card pad"><h3>Flash por linea</h3><div id="flashKeys"></div></div>
       <div class="card pad"><h3>Estadisticas</h3>
@@ -767,6 +795,175 @@ main{container:main / inline-size;min-width:0}
 <div class="toast" id="toast"></div>
 
 <script>
+/* ---------- idioma: si elegiste English, todo lo que se dibuja se traduce aqui ---------- */
+const I18N = (() => {
+  const D = {
+    "En vivo":"Live","Mains":"Mains","First pick":"First pick","Ajustes":"Settings","Registro":"Log",
+    "Cómo disfrutar mejor la app":"How to get the most out of the app","ACTIVO":"ON","EN PAUSA":"PAUSED",
+    "Sin conexion":"Not connected","Abre el cliente de League":"Open the League client","Conectado":"Connected",
+    "Creada por tu amigo":"Made by your friend","Conectando...":"Connecting...","Buscando el cliente de League":"Looking for the League client",
+    "Falta League of Legends":"League of Legends is missing",
+    "No lo encuentro instalado en este PC. ¿Quieres que lo instale? (instalador oficial de Riot)":"I can't find it on this PC. Want me to install it? (official Riot installer)",
+    "Instalar":"Install","Ahora no":"Not now","League of Legends instalado":"League of Legends installed",
+    "No encuentro el cliente de League. Abrelo e inicia sesion; me conecto solo.":"I can't find the League client. Open it and sign in; I'll connect on my own.",
+    "¿Un descanso?":"Time for a break?","Entendido":"Got it",
+    "Busca partida y juega":"Queue up and play","Yo acepto, baneo, elijo y pongo runas.":"I accept, ban, pick and set runes.",
+    "Baneo":"Ban","El mas baneado del parche":"Most banned this patch","Hechizos":"Spells","Runas":"Runes",
+    "Se ponen al elegir campeon.":"Set when you pick a champion.","Matchup difícil":"Hard matchup",
+    "Aumentos recomendados (Arena)":"Recommended augments (Arena)",
+    "Los aumentos se eligen dentro de la partida: aquí tienes los que más ganan con tu campeón.":"Augments are chosen in game: these win the most with your champion.",
+    "Orden de habilidades":"Skill order","Aparece al elegir campeon: que habilidad subir en cada nivel.":"Shows up when you pick: which ability to level each level.",
+    "Objetos (set en la tienda del juego)":"Items (set in the in-game shop)",
+    "Se ponen al elegir campeon y se ajustan al equipo enemigo.":"Set when you pick and adjusted to the enemy team.",
+    "Equipos":"Teams","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
+    "Tus mains":"Your mains","Añadir":"Add","Maximiza primero":"Max first","Bloqueado":"Locked","Pre-seleccion":"Hovered",
+    "Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).":
+      "Up to 5 per lane, in order of preference. Hover a main to remove it or to mark opponents you don't want to play it against (⛔ Avoid).",
+    "Si uno de tus mains tiene al menos":"If one of your mains has at least",
+    "de victorias en esa partida, lo elijo. Si no, elijo el mejor campeon para la partida. Lineas vacias = siempre el mejor del momento.":
+      "win rate in that game, I pick it. If not, I pick the best champion for the game. Empty lanes = always the best right now.",
+    "Campeones que para ti son seguros cuando todavia no sabes contra quien vas. Hasta 5 por linea, en orden de preferencia.":
+      "Champions you feel safe on when you don't know your opponent yet. Up to 5 per lane, in order of preference.",
+    "Si eres first pick o tu rival de linea aun no elige, tomo el primero disponible de esta lista. Si la linea esta vacia, uso lo que elegiste en Ajustes (tu main o un pick seguro). Si tu rival ya eligio, elijo contra el.":
+      "If you're first pick or your lane opponent hasn't picked yet, I take the first available one from this list. If the lane is empty, I use what you chose in Settings (your main or a safe pick). If your opponent already picked, I pick against them.",
+    "Los cambios se guardan solos.":"Changes save automatically.","Restablecer":"Reset",
+    "¿Volver a los ajustes de fábrica? Tus mains y first picks no se tocan.":"Go back to factory settings? Your mains and first picks are kept.",
+    "Sí, restablecer":"Yes, reset","Cancelar":"Cancel","Automatizacion":"Automation","Decisiones":"Decisions",
+    "Si aun no se sabe tu rival":"If your opponent isn't known yet","Si la linea no tiene campeones en la pestana First pick":"If the lane has no champions in the First pick tab",
+    "Mi main":"My main","Pick seguro":"Safe pick","Recomendaciones":"Recommendations","Español o English":"Spanish or English",
+    "Tiempos":"Timing","Flash por linea":"Flash per lane","Estadisticas":"Stats","Rango de las estadisticas":"Stats rank",
+    "De que jugadores se sacan los win rates (op.gg)":"Which players the win rates come from (op.gg)",
+    "Todos":"All","Oro+":"Gold+","Platino+":"Platinum+","Esmeralda+":"Emerald+","Diamante+":"Diamond+","Fuente":"Source",
+    "op.gg (baneos, win rates, matchups y runas) + runas recomendadas de Riot si falla":"op.gg (bans, win rates, matchups and runes) + Riot's recommended runes as a fallback",
+    "Todo lo que hace el programa. Tambien se guarda en registro.txt.":"Everything the program does. Also saved to registro.txt.",
+    "Cerrar":"Close","Atras":"Back","Saltar guia":"Skip guide","Siguiente":"Next","Empezar":"Start","A jugar":"Let's play","Todo listo":"All set",
+    "Activar / pausar":"Turn on / pause","Baneos de tu equipo":"Your team's bans","Baneos del equipo enemigo":"Enemy team's bans",
+    "Línea a simular":"Lane to simulate","Vuelve los ajustes a como venian al descargar la app":"Puts settings back to how they came when you downloaded the app",
+    "Buscar campeon...":"Search champion...",
+    "Linea superior":"Top lane","Jungla":"Jungle","Linea central":"Mid lane","Linea inferior":"Bot lane","Soporte":"Support",
+    "Planificación":"Planning","Muestro a tu equipo qué campeón pienso elegir.":"Showing your team the champion I plan to pick.",
+    "Seleccionando baneos":"Banning","Baneo al campeón más peligroso de tu línea.":"Banning the most dangerous champion in your lane.",
+    "Selección de campeón":"Champion select","Los jugadores están eligiendo. Cuando sea tu turno, elijo por ti.":"Players are picking. When it's your turn, I pick for you.",
+    "Campeón seleccionado":"Champion locked","Pongo runas, hechizos y objetos para esta partida.":"Setting runes, spells and items for this game.",
+    "Preparándose para la partida":"Getting ready for the game","Todo listo. Revisa tus runas si quieres.":"All set. Check your runes if you want.",
+    "Cliente cerrado":"Client closed","Abre League of Legends y me conecto solo.":"Open League of Legends and I'll connect on my own.",
+    "En el cliente":"In the client","Crea una sala y busca partida.":"Create a lobby and queue up.","En la sala":"In lobby",
+    "Busca partida; yo acepto por ti.":"Queue up; I'll accept for you.","Buscando partida":"In queue","Cuando aparezca, la acepto al instante.":"When it pops, I accept instantly.",
+    "Esperando.":"Waiting.","Partida encontrada":"Match found","Aceptando...":"Accepting...","Baneando, eligiendo y poniendo runas.":"Banning, picking and setting runes.",
+    "Cargando partida":"Loading game","A jugar.":"Go play.","En partida":"In game","Suerte. Yo espero aqui.":"Good luck. I'll wait here.",
+    "Reconectar":"Reconnect","Vuelve a entrar a la partida.":"Get back into the game.","Fin de partida":"Game over","Esperando estadisticas.":"Waiting for stats.",
+    "Vuelve a la sala para otra.":"Go back to the lobby for another one.",
+    "Win rate minimo de tus mains":"Minimum win rate for your mains","Por debajo de esto, elijo otro campeon":"Below this, I pick another champion",
+    "Rol principal minimo":"Minimum main role","Evita picks raros (p. ej. Karthus ADC)":"Avoids odd picks (e.g. Karthus ADC)",
+    "Matchup dificil por debajo de":"Hard matchup below","Te aviso si tu campeon gana menos que esto contra tu rival":"I warn you if your champion wins less than this against your opponent",
+    "Aprender de tus partidas":"Learn from your games","Si ganas mucho con un campeon, lo prefiero (leo tus ultimas 100 partidas)":"If you win a lot with a champion, I prefer it (I read your last 100 games)",
+    "Mirar a tu equipo":"Look at your team","Si a tu equipo le falta daño magico, fisico o un tanque, lo tengo en cuenta":"If your team lacks magic damage, physical damage or a tank, I take it into account",
+    "Sinergia en bot":"Bot lane synergy","ADC y support: prefiero campeones que combinan bien con tu compañero":"ADC and support: I prefer champions that pair well with your partner",
+    "Avisar matchup dificil":"Warn about hard matchups","Si tu rival te counterea, te aviso con consejos":"If your opponent counters you, I warn you with tips",
+    "ARAM: tomar del banco":"ARAM: take from the bench","Si en el banco hay un campeon mejor que el tuyo, lo tomo":"If the bench has a better champion than yours, I take it",
+    "ARAM: volver a tirar":"ARAM: reroll","Si tu campeon gana poco y no hay nada mejor, uso una tirada":"If your champion wins little and nothing is better, I use a reroll",
+    "Sugerir descanso":"Suggest a break","Tras 3 derrotas seguidas te sugiero una pausa":"After 3 losses in a row I suggest a break",
+    "Espera al aceptar":"Delay before accepting","Segundos antes de aceptar":"Seconds before accepting","Espera al banear":"Delay before banning",
+    "Al abrirse la fase de baneo":"When the ban phase opens","Entre intentos de baneo":"Between ban attempts","Si el cliente rechaza el baneo":"If the client rejects the ban",
+    "Espera al bloquear":"Delay before locking","Cuando llega tu turno":"When your turn comes","Tiempo para elegir":"Time to choose",
+    "Cuanto espero a que elijas una de las 3 opciones":"How long I wait for you to pick one of the 3 options",
+    "Aceptar partida":"Accept match","Acepta en cuanto aparece":"Accepts as soon as it pops","Banear":"Ban","El campeon mas baneado del parche":"The most banned champion this patch",
+    "Elegir campeon":"Pick champion","Tu main o el mejor para la partida":"Your main or the best for the game","Bloquear campeon":"Lock champion",
+    "Si lo apagas, solo lo selecciona":"If off, it only hovers it","Las de mejor win rate contra tu rival":"The highest win rate ones against your opponent",
+    "Objetos":"Items","Set en la tienda segun tu campeon y el equipo enemigo":"Shop item set for your champion and the enemy team",
+    "Flash donde elijas (D o F) y el mejor en la otra":"Flash where you choose (D or F) and the best spell on the other",
+    "Skin al azar":"Random skin","Al bloquear, pongo una de tus skins de ese campeon al azar, con un croma al azar si tienes":"When you lock in, I equip a random skin you own for that champion, with a random chroma if you have one",
+    "Darte 3 opciones":"Give you 3 options","Antes de banear y de elegir; si no eliges a tiempo, tomo la mejor":"Before banning and picking; if you don't choose in time, I take the best",
+    "Avisarme para elegir":"Alert me to choose","Traigo la ventana al frente y suena un aviso cuando te toca elegir":"The window comes to the front and a sound plays when it's your turn to choose",
+    "Bot activado":"Bot on","Bot en pausa":"Bot paused","Bot activo":"Bot on","En pausa":"Paused","Simulando...":"Simulating...","Simulacion":"Simulation",
+    "Planificacion":"Planning","Baneos y picks":"Bans and picks","Finalizando":"Finalizing",
+    "Preparando la simulación":"Preparing the simulation","Buscando una partida de prueba...":"Finding a test match...",
+    "Simulación en marcha (no toca tu cliente)":"Simulation running (your client isn't touched)","Necesito el cliente abierto":"I need the client open",
+    "Elige a quien banear":"Choose who to ban","Elige tu campeon":"Choose your champion",
+    "Los 3 mas peligrosos que quedan libres.":"The 3 most dangerous still available.","Las 3 mejores opciones para esta partida.":"The 3 best options for this game.",
+    "Mejor opcion":"Best option","Listo":"Done","s · si no eliges, tomo la mejor":"s · if you don't choose, I take the best",
+    "Simulacion: nada de esto pasa en tu cliente.":"Simulation: none of this happens in your client.",
+    "Aceptar":"Accept","Baneos":"Bans","Picks":"Picks","Sin actividad todavia.":"No activity yet.","No se pudo iniciar la instalacion":"Couldn't start the installation",
+    "Sin mains: el mejor del momento":"No mains: the best right now","Vacia: pick seguro automatico":"Empty: automatic safe pick",
+    "Vacia: tu main o pick seguro automatico":"Empty: your main or automatic safe pick","Ningun campeon coincide.":"No champion matches.",
+    "Guardado":"Saved","Sin rival: pick seguro":"No opponent: safe pick","Sin rival: tu main (o pick seguro si no tienes)":"No opponent: your main (or a safe pick if you have none)",
+    "No se pudo restablecer":"Couldn't reset","Ajustes restablecidos":"Settings reset","Rango cambiado":"Rank changed","Actualizando...":"Updating...",
+    "No se puede actualizar en plena partida o seleccion de campeon. Podras hacerlo al terminar.":"Can't update during a game or champion select. You can do it when it ends.",
+    "Disponible al terminar la partida o la seleccion de campeon":"Available when the game or champion select ends",
+    "Descargando la version nueva...":"Downloading the new version...","No se pudo actualizar":"Couldn't update",
+    "Programa cerrado":"Program closed","Vuelve a abrir Iniciar.bat":"Open LoL Buddy again","⛔ Evitar":"⛔ Avoid",
+    // guia
+    "LoL Buddy juega la seleccion de campeon por ti: tu solo buscas partida y juegas. En los siguientes pasos la configuras a tu gusto. Todo se guarda al momento y lo puedes cambiar cuando quieras.":
+      "LoL Buddy plays champion select for you: you just queue up and play. In the next steps you set it up your way. Everything saves instantly and you can change it anytime.",
+    "Acepta la partida":"Accepts the match"," en cuanto aparece.":" as soon as it pops.","Banea":"Bans"," al mas baneado de tu linea.":" the most banned in your lane.",
+    "Elige tu campeón":"Picks your champion",": tus mains si son buenos, o el mejor contra tu rival.":": your mains if they're good, or the best against your opponent.",
+    "Runas y hechizos":"Runes and spells"," pensados para tu rival de linea.":" made for your lane opponent.","Set de objetos":"Item set",
+    " en la tienda contra el equipo enemigo.":" in the shop against the enemy team."," para probar todo sin entrar en cola.":" to try everything without queuing.",
+    "Los campeones que mas te gusta jugar, hasta 5 por linea y en orden de preferencia. Si uno es bueno para la partida, lo elijo. Si ninguno lo es, elijo el mejor campeon para esa partida.":
+      "The champions you like playing most, up to 5 per lane in order of preference. If one is good for the game, I pick it. If none is, I pick the best champion for that game.",
+    "Campeones que para ti son seguros cuando todavia no sabes contra quien vas (eres first pick o tu rival aun no elige). Hasta 5 por linea.":
+      "Champions you feel safe on when you don't know your opponent yet (you're first pick or your opponent hasn't picked). Up to 5 per lane.",
+    "Si una linea no tiene first picks":"If a lane has no first picks","Que elijo cuando aun no se sabe tu rival":"What I pick when your opponent isn't known yet",
+    "Tus ajustes":"Your settings","Elige que hago por ti y como. Lo mas importante: que tan exigente soy con tus mains.":"Choose what I do for you and how. Most important: how demanding I am with your mains.",
+    "Que hago por ti":"What I do for you","Recomendado 49%-51%. Mas alto = juego menos tus mains.":"Recommended 49%-51%. Higher = I play your mains less.",
+    "Todo configurado":"All set up","¡DISFRÚTALA!":"ENJOY IT!",
+    "Abre el cliente de League y busca partida: yo acepto, baneo, elijo, pongo runas, hechizos y objetos. Tu solo juega.":
+      "Open the League client and queue up: I accept, ban, pick, and set runes, spells and items. You just play.",
+    "Puedes volver a esta guía cuando quieras desde el menú.":"You can come back to this guide anytime from the menu.",
+  };
+  const LN = {"Jungla":"Jungle"}, ln = s => LN[s] || s;
+  const R = [
+    [/^Paso (\d+) de (\d+)$/, "Step $1 of $2"],
+    [/^Tu rival en (.+):$/, (m,l)=>`Your opponent in ${ln(l)}:`],
+    [/^Tu rival en (.+) todavía no ha elegido campeón\.$/, (m,l)=>`Your opponent in ${ln(l)} hasn't picked a champion yet.`],
+    [/^No elegiste a tiempo: tomo la mejor, (.+)\.$/, "You didn't choose in time: taking the best, $1."],
+    [/^Elegiste a (.+)\.$/, "You chose $1."],
+    [/^(.+) solo le gana a (.+) el ([\d.]+%) de las veces$/, "$1 only beats $2 $3 of the time"],
+    [/^Llevas (\d+) derrotas seguidas\. .*$/, "That's $1 losses in a row. A 10-15 minute break usually helps you come back with a clear head."],
+    [/^Tu: (.+)$/, "You: $1"], [/^Tus ultimas partidas con (.+) en la Grieta$/, "Your recent Summoner's Rift games with $1"],
+    [/^(\d+)% de baneo en el parche$/, "$1% ban rate this patch"],
+    [/^(\d+) de 5 mains$/, "$1 of 5 mains"], [/^(\d+) de 5 picks seguros$/, "$1 of 5 safe picks"],
+    [/^Quitar (.+) \(vuelve a permitir (.+) contra (.+)\)$/, "Remove $1 (allows $2 against $3 again)"],
+    [/^Quitar (.+) de tus mains$/, "Remove $1 from your mains"], [/^Quitar (.+)$/, "Remove $1"],
+    [/^Rivales contra los que NO quieres jugar (.+)$/, "Opponents you DON'T want to play $1 against"],
+    [/^(.+) quitado de First pick$/, "$1 removed from First pick"], [/^(.+) quitado de evitar$/, "$1 removed from avoid"],
+    [/^(.+) quitado de (.+)$/, (m,a,b)=>`${a} removed from ${ln(b)}`],
+    [/^No jugar (.+) contra\.\.\.$/, "Don't play $1 against..."], [/^First pick en (.+)$/, (m,l)=>`First pick in ${ln(l)}`],
+    [/^Anadir main a (.+)$/, (m,l)=>`Add a main to ${ln(l)}`], [/^Anadir en (.+)$/, (m,l)=>`Add in ${ln(l)}`],
+    [/^(.+) anadido a First pick \((.+)\)$/, (m,a,l)=>`${a} added to First pick (${ln(l)})`],
+    [/^(.+) anadido a (.+)$/, (m,a,l)=>`${a} added to ${ln(l)}`],
+    [/^No elegire (.+) contra (.+)$/, "I won't pick $1 against $2"],
+    [/^Flash en ([DF]), el otro hechizo en ([DF])$/, "Flash on $1, the other spell on $2"],
+    [/^Flash en ([DF]) en (.+)$/, (m,k,l)=>`Flash on ${k} in ${ln(l)}`], [/^Flash en ([DF])$/, "Flash on $1"],
+    [/^Actualizar a v(.+)$/, "Update to v$1"], [/^Descarga e instala la v(.+) y reinicia LoL Buddy$/, "Downloads and installs v$1 and restarts LoL Buddy"],
+    [/^Actualizado a v(.+)$/, "Updated to v$1"], [/^(.+) \(baneado\)$/, "$1 (banned)"],
+    [/^(.*)· Nv (\d+)$/, "$1· Lv $2"], [/^Añadir main a (.+)$/, (m,l)=>`Add a main to ${ln(l)}`],
+  ];
+  const t = s => {
+    const k = s.trim(); if(!k) return s;
+    let r = D[k];
+    if(r === undefined) for(const [x, y] of R){ if(x.test(k)){ r = k.replace(x, y); break; } }
+    return r === undefined ? s : s.replace(k, r);
+  };
+  const ATTR = ["title", "placeholder", "aria-label"];
+  const node = n => {
+    if(n.nodeType === 3){ const v = n.nodeValue, r = t(v); if(r !== v) n.nodeValue = r; return; }
+    if(n.nodeType !== 1 || n.tagName === "SCRIPT" || n.tagName === "STYLE") return;
+    for(const a of ATTR) if(n.hasAttribute(a)){ const v = n.getAttribute(a), r = t(v); if(r !== v) n.setAttribute(a, r); }
+    n.childNodes.forEach(node);
+  };
+  return {
+    on: false, t,
+    start(){
+      this.on = true; document.documentElement.lang = "en"; node(document.body);
+      new MutationObserver(ms => ms.forEach(m => {
+        if(m.type === "characterData") node(m.target);
+        else if(m.type === "attributes") { const v = m.target.getAttribute(m.attributeName), r = v && t(v); if(v && r !== v) m.target.setAttribute(m.attributeName, r); }
+        else m.addedNodes.forEach(node);
+      })).observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:ATTR});
+    },
+  };
+})();
 const LANES = [
   {k:"TOP", n:"Top", s:"Linea superior", sim:"top"},
   {k:"JUNGLE", n:"Jungla", s:"Jungla", sim:"jungle"},
@@ -808,6 +1005,16 @@ const RANGES1 = [
   {k:"main_winrate_minimo", n:"Win rate minimo de tus mains", s:"Por debajo de esto, elijo otro campeon", min:.44, max:.56, step:.005, f:v=>(v*100).toFixed(1)+"%"},
   {k:"rol_principal_minimo", n:"Rol principal minimo", s:"Evita picks raros (p. ej. Karthus ADC)", min:.2, max:.9, step:.05, f:v=>Math.round(v*100)+"%"},
 ];
+RANGES1.push({k:"matchup_dificil", n:"Matchup dificil por debajo de", s:"Te aviso si tu campeon gana menos que esto contra tu rival", min:.42, max:.5, step:.005, f:v=>(v*100).toFixed(1)+"%"});
+const TOGGLES2 = [
+  {k:"historial_propio", n:"Aprender de tus partidas", s:"Si ganas mucho con un campeon, lo prefiero (leo tus ultimas 100 partidas)"},
+  {k:"composicion_equipo", n:"Mirar a tu equipo", s:"Si a tu equipo le falta daño magico, fisico o un tanque, lo tengo en cuenta"},
+  {k:"sinergia", n:"Sinergia en bot", s:"ADC y support: prefiero campeones que combinan bien con tu compañero"},
+  {k:"aviso_matchup", n:"Avisar matchup dificil", s:"Si tu rival te counterea, te aviso con consejos"},
+  {k:"aram_auto", n:"ARAM: tomar del banco", s:"Si en el banco hay un campeon mejor que el tuyo, lo tomo"},
+  {k:"aram_reroll", n:"ARAM: volver a tirar", s:"Si tu campeon gana poco y no hay nada mejor, uso una tirada"},
+  {k:"aviso_descanso", n:"Sugerir descanso", s:"Tras 3 derrotas seguidas te sugiero una pausa"},
+];
 const RANGES2 = [
   {k:"accept_delay_seconds", n:"Espera al aceptar", s:"Segundos antes de aceptar", min:0, max:8, step:.5, f:v=>v+" s"},
   {k:"ban_delay_seconds", n:"Espera al banear", s:"Al abrirse la fase de baneo", min:0, max:10, step:.5, f:v=>v+" s"},
@@ -825,7 +1032,7 @@ const TOGGLES = [
   {k:"auto_spells", n:"Hechizos", s:"Flash donde elijas (D o F) y el mejor en la otra"},
   {k:"skin_aleatoria", n:"Skin al azar", s:"Al bloquear, pongo una de tus skins de ese campeon al azar, con un croma al azar si tienes"},
   {k:"dar_opciones", n:"Darte 3 opciones", s:"Antes de banear y de elegir; si no eliges a tiempo, tomo la mejor"},
-  {k:"avisar_al_elegir", n:"Avisarme para elegir", s:"Pongo la ventana encima de todo y suena un aviso cuando te toca elegir"},
+  {k:"avisar_al_elegir", n:"Avisarme para elegir", s:"Traigo la ventana al frente y suena un aviso cuando te toca elegir"},
 ];
 
 const $ = s => document.querySelector(s);
@@ -844,7 +1051,7 @@ function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = htm
 function setImg(img, src){ if(!src){img.style.display="none";return} if(img.getAttribute("src")!==src) img.src=src; img.style.display="block"; }
 function cls(line){
   if(/Baneado|bloqueado|Runas puestas|aceptada|Hechizos|ACTIVADO|Conectado/i.test(line)) return "good";
-  if(/Error|No pude|no acepto|No encontre|perdio|PAUSA/i.test(line)) return "bad";
+  if(/Error|No pude|no acepto|No encontre|perdio|PAUSA|Couldn't|Lost the|PAUSED|Hard matchup|Matchup difícil/i.test(line)) return "bad";
   if(/Hover|Seleccion|Simulacion|reintent/i.test(line)) return "info";
   return "";
 }
@@ -970,6 +1177,22 @@ function renderLive(st){
   $("#hero").classList.toggle("hasvs", !!(cid && v.vs));
   if(v.vs) setImg($("#vsImg"), champIcon(v.vs));
 
+  // matchup dificil
+  const w = inCS && cid ? v.warning : null;
+  $("#warn").classList.toggle("on", !!w);
+  if(w) setHTML($("#warnBody"), `<div class="wtop"><img src="${champIcon(w.vs)}" alt=""><b>${champName(cid)} solo le gana a ${champName(w.vs)} el ${(w.wr*100).toFixed(1)}% de las veces</b></div>
+    <ul>${(w.tips||[]).map(t=>`<li>${t}</li>`).join("")}</ul>`);
+  // aumentos de Arena
+  const ag = inCS ? v.augments : null;
+  $("#aug").style.display = ag ? "" : "none";
+  if(ag) setHTML($("#augBody"), `<div class="augs">${ag.map(g=>`<div class="g"><small>${g.rarity}</small>${g.list.map(a=>
+    `<div class="a">${a.icon?`<img src="${asset(a.icon)}" alt="">`:""}<span>${a.name}</span><em>${(a.wr*100).toFixed(0)}%</em></div>`).join("")}</div>`).join("")}</div>`);
+  // descanso tras una racha de derrotas
+  const rest = st.rest, showRest = !!rest && localStorage.getItem("restOk") !== String(rest.game);
+  S.restGame = rest ? rest.game : null;
+  $("#rest").classList.toggle("on", showRest);
+  if(showRest) $("#restMsg").textContent = `Llevas ${rest.losses} derrotas seguidas. Un descanso de 10-15 minutos suele ayudar a volver con la cabeza fria.`;
+
   // baneo
   const ban = inCS ? v.ban : null;
   $("#banIcon").classList.toggle("ph", !ban);
@@ -1018,7 +1241,7 @@ function renderLive(st){
   const it = inCS ? v.items : null;
   if(it && S.static?.items){
     const I = id => S.static.items[id] || {};
-    setHTML($("#items"), it.map(b=>`<div class="iblock ${b.t.startsWith("Contra")?"counter":""}"><small>${b.t}</small><div class="row">${
+    setHTML($("#items"), it.map(b=>`<div class="iblock ${b.counter||b.t.startsWith("Contra")?"counter":""}"><small>${b.t}</small><div class="row">${
       b.ids.map(id=>`<div class="item" title="${I(id).name||id}"><img src="${asset(I(id).icon)}"></div>`).join("")}</div></div>`).join(""));
     $("#itemsNote").textContent = v.items_note || "";
   } else {
@@ -1121,7 +1344,8 @@ function renderMains(){
       const avHtml = av.map(e=>`<button class="avc" data-unavoid="${n}" data-e="${e.name.replace(/"/g,'&quot;')}" title="Quitar ${e.name} (vuelve a permitir ${c?c.name:n} contra ${e.name})"><img src="${asset(e.icon)}"></button>`).join("");
       return `<div class="mslot">
         <div class="ci" style="background-image:url('${c?`/splash/${c.id}`:""}')"></div>
-        <div class="avl">${avHtml}</div>
+        <div class="avl">${avHtml}</div>${(()=>{ const m = c && (S.myStats||{})[c.id]; if(!m || m[1] < 3) return "";
+          const p = m[0]/m[1]; return `<em class="mwr ${p>=.55?"good":p<.45?"bad":""}" title="Tus ultimas partidas con ${c.name} en la Grieta">Tu: ${Math.round(p*100)}% · ${m[1]}</em>`; })()}
         <div class="lab"><i>#${i+1}</i><b>${c?c.name:n}</b></div>
         <button class="x" data-del="${l.k}" data-i="${i}" title="Quitar ${n} de tus mains">✕</button>
         <button class="avb" data-avoid="${n}" title="Rivales contra los que NO quieres jugar ${c?c.name:n}">⛔ Evitar</button></div>`;
@@ -1231,7 +1455,10 @@ async function saveCfg(changes){
   const r = await api("/api/config", changes); if(r.config){ S.cfg = r.config; renderMains(); renderWizard(); }
 }
 function renderSettings(){
-  $("#toggles").innerHTML = TOGGLES.map(t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-t="${t.k}"></button></div>`).join("");
+  const tog = t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-t="${t.k}"></button></div>`;
+  $("#toggles").innerHTML = TOGGLES.map(tog).join("");
+  $("#toggles2").innerHTML = TOGGLES2.map(tog).join("");
+  $("#lang").value = S.cfg.idioma === "en" ? "en" : "es";
   const rng = r => { const v = S.cfg[r.k] ?? r.min; const p = (v-r.min)/(r.max-r.min)*100;
     return `<div class="opt"><div class="rng"><div class="top"><div><b>${r.n}</b><small style="display:block">${r.s}</small></div><output id="o-${r.k}">${r.f(v)}</output></div>
       <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-r="${r.k}" style="--p:${p}%"></div></div>`; };
@@ -1251,6 +1478,9 @@ $("#flashKeys").onclick = async e => { const b=e.target.closest("[data-fl]"); if
   const fk = {...(S.cfg.flash_tecla||{}), [b.dataset.fl]: b.dataset.k};
   await saveCfg({flash_tecla: fk}); renderFlash();
   toast(`Flash en ${b.dataset.k} en ${LANES.find(l=>l.k===b.dataset.fl).n}`); };
+$("#lang").onchange = async e => { await saveCfg({idioma:e.target.value}); location.reload(); };
+$("#restOk").onclick = () => { if(S.restGame) localStorage.setItem("restOk", String(S.restGame)); $("#rest").classList.remove("on"); };
+$("#toggles2").onclick = e => $("#toggles").onclick(e);
 $("#toggles").onclick = async e => { const b=e.target.closest("[data-t]"); if(!b) return;
   const on = !b.classList.contains("on"); b.classList.toggle("on", on); await saveCfg({[b.dataset.t]:on}); toast("Guardado"); };
 document.addEventListener("input", e => {
@@ -1324,7 +1554,7 @@ function renderWizard(){
       <div class="wlist">
         <div>${CHECK}<span><b>Acepta la partida</b> en cuanto aparece.</span></div>
         <div>${CHECK}<span><b>Banea</b> al mas baneado de tu linea.</span></div>
-        <div>${CHECK}<span><b>Elige tu campeon</b>: tus mains si son buenos, o el mejor contra tu rival.</span></div>
+        <div>${CHECK}<span><b>Elige tu campeón</b>: tus mains si son buenos, o el mejor contra tu rival.</span></div>
         <div>${CHECK}<span><b>Runas y hechizos</b> pensados para tu rival de linea.</span></div>
         <div>${CHECK}<span><b>Set de objetos</b> en la tienda contra el equipo enemigo.</span></div>
         <div>${CHECK}<span><b>Simulacion</b> para probar todo sin entrar en cola.</span></div>
@@ -1406,13 +1636,15 @@ async function tick(){
       S.version = st.version; $("#ver").textContent = "v" + st.version;
     }
     renderUpdate(st.update);
+    const ms = JSON.stringify(st.my_stats || {});
+    if(ms !== S.myStatsKey){ S.myStatsKey = ms; S.myStats = st.my_stats || {}; renderMains(); }
     renderSide(st); renderSetup(st); renderLive(st); renderLogs(st.log || []);
   }catch(e){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";
   }
   setTimeout(tick, 1000);
 }
-(async()=>{ S.cfg = await api("/api/config"); renderSettings(); renderMains(); tick();
+(async()=>{ S.cfg = await api("/api/config"); if(S.cfg.idioma === "en") I18N.start(); renderSettings(); renderMains(); tick();
   if(!S.cfg.tutorial_visto) setTimeout(openGuide, 700);   // primera vez: la guia se abre sola
 })();
 </script>

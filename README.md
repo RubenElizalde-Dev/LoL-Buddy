@@ -65,8 +65,15 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `rango_estadisticas` | Rango de las estadísticas de op.gg (`emerald_plus`, `diamond_plus`, ...) |
 | `dar_opciones` | `true` = te muestra 3 opciones antes de banear y de elegir |
 | `opciones_segundos` | Segundos para elegir una de las 3 opciones antes de tomar la mejor (por defecto 10) |
-| `avisar_al_elegir` | `true` = cuando te toca elegir, la ventana se pone encima de todo y suena un aviso |
+| `avisar_al_elegir` | `true` = cuando te toca elegir, la ventana se trae al frente (una vez) y suena un aviso |
 | `skin_aleatoria` | `true` = al bloquear tu campeón, pone una de tus skins de ese campeón al azar (y uno de sus cromas, si tienes) |
+| `historial_propio` | `true` = lee tus últimas 100 partidas: si ganas mucho (o poco) con un campeón, lo tiene en cuenta (como mucho ±4 puntos) |
+| `composicion_equipo` | `true` = si a tu equipo le falta daño mágico, físico o un tanque, prefiere campeones que lo den |
+| `sinergia` | `true` = ADC y support: prefiere campeones que ganan más con el campeón de tu compañero de línea |
+| `aviso_matchup` / `matchup_dificil` | avisa con consejos si tu campeón gana menos de `matchup_dificil` (47 %) contra tu rival |
+| `aram_auto` / `aram_reroll` | ARAM: toma del banco un campeón mejor que el tuyo; si no hay y el tuyo gana poco, usa una tirada |
+| `aviso_descanso` | `true` = tras 3 derrotas seguidas sugiere un descanso |
+| `idioma` | `"es"` (español) o `"en"` (inglés) |
 | `lock_in` | `false` = solo selecciona el campeón, no lo bloquea |
 | `ban_delay_seconds`, `ban_retry_seconds`, `pick_delay_seconds` | Tiempos de espera |
 

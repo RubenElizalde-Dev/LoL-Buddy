@@ -65,7 +65,24 @@ SPELL_NAMES = {1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11
 # Linea del cliente -> nombre en op.gg
 LANE_NAMES = {"TOP": "Top", "JUNGLE": "Jungla", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
 LCU_TO_OPGG = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
-OPGG = "https://lol-api-champion.op.gg/api/global/champions/ranked"
+OPGG_BASE = "https://lol-api-champion.op.gg/api/global/champions"
+# Colas de la Grieta del Invocador que cuentan para tu historial (normal, ranked, rapida)
+RIFT_QUEUES = {400, 420, 430, 440, 480, 490}
+# Consejos segun el tipo de campeon de tu rival (roles del cliente)
+CLASS_TIPS = {
+    "assassin": ("Es asesino: desde nivel 6 puede matarte de un combo. Juega más atrás y guarda tu Flash.",
+                 "Assassin: from level 6 they can kill you in one combo. Play further back and save Flash."),
+    "mage": ("Es mago: te castiga a distancia. Farmea con cuidado y entra cuando falle sus habilidades.",
+             "Mage: punishes you from range. Farm carefully and go in when they miss their spells."),
+    "tank": ("Es tanque: no le ganas peleas largas al principio. Farmea y escala.",
+             "Tank: you won't win long early fights. Farm and scale."),
+    "fighter": ("Es luchador: gana los intercambios largos. Haz intercambios cortos y retírate.",
+                "Fighter: wins long trades. Trade short and back off."),
+    "marksman": ("Es tirador: es frágil si lo alcanzas. Busca pelear cuando tu jungla esté cerca.",
+                 "Marksman: fragile if you reach them. Look for fights when your jungler is close."),
+    "support": ("Es support: su fuerza está en su compañero. Vigila a los dos antes de entrar.",
+                "Support: their strength is their partner. Watch both before you go in."),
+}
 
 
 LOG_PATH = os.path.join(HERE, "registro.txt")
@@ -76,7 +93,7 @@ _log_id = [0]
 
 
 def log(msg):
-    line = time.strftime("[%H:%M:%S] ") + msg
+    line = time.strftime("[%H:%M:%S] ") + tr(msg)
     _log_id[0] += 1
     LOG_LINES.append((_log_id[0], line))
     del LOG_LINES[:-300]
@@ -106,6 +123,14 @@ def to_id_list(raw):
         except (KeyError, TypeError, ValueError):
             pass
     return out
+
+
+from i18n import LANG, tr   # idioma de los mensajes: "es" o "en" (lo cambia Ajustes)
+
+
+def T(es, en):
+    """El texto en el idioma elegido."""
+    return en if LANG["code"] == "en" else es
 
 
 def smooth(win, play, k=150):
@@ -182,9 +207,10 @@ class Stats:
         self.cache = {}
         self.local = threading.local()   # .cached_only: True = no se va a internet (fin del turno)
 
-    def _get(self, path, ttl=3600, **params):
-        params["tier"] = self.tier
-        url = f"{OPGG}{path}?{urllib.parse.urlencode(params)}"
+    def _get(self, path, ttl=3600, mode="ranked", **params):
+        if mode != "arena":           # Arena no admite filtro de rango
+            params["tier"] = self.tier
+        url = f"{OPGG_BASE}/{mode}{path}?{urllib.parse.urlencode(params)}"
         hit = self.cache.get(url)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
@@ -229,6 +255,37 @@ class Stats:
         except urllib.error.HTTPError:
             return {}
 
+    def synergies(self, cid, opgg_pos):
+        """Con quien gana mas cid: filas con synergy_champion_id, synergy_position, win, play."""
+        try:
+            return self._get(f"/{cid}/{opgg_pos}/synergies") or []
+        except (urllib.error.HTTPError, NotCached):
+            return []
+
+    def aram_table(self):
+        """{champId: (win_rate, partidas)} en ARAM."""
+        out = {}
+        for c in self._get("", mode="aram") or []:
+            st = c.get("average_stats") or {}
+            if st.get("play"):
+                out[c["id"]] = (st.get("win_rate", 0.5), st["play"])
+        return out
+
+    def arena_table(self):
+        """{champId: (partidas entre los 4 primeros, partidas)} en Arena."""
+        out = {}
+        for c in self._get("", mode="arena") or []:
+            st = c.get("average_stats") or {}
+            if st.get("play"):
+                out[c["id"]] = (st.get("win", 0), st["play"])
+        return out
+
+    def arena_build(self, cid):
+        try:
+            return self._get(f"/{cid}", mode="arena", ttl=1800) or {}
+        except urllib.error.HTTPError:
+            return {}
+
     def main_position(self, cid):
         for c in self.all_champions():
             if c["id"] == cid and c.get("positions"):
@@ -245,6 +302,18 @@ class AutoChampSelect:
         self.champ_by_name = {}
         self.champ_name = {}
         self.game_seen = None         # partida (gameId) que ya leimos estando en juego
+        # Tu historial (del cliente): con que campeones ganas tu, y rachas de derrotas
+        self.history = []             # [{id, champ, win, queue, when, secs}] de la mas nueva a la mas vieja
+        self.my_stats = {}            # {champId: [victorias, partidas]} en la Grieta
+        self.history_at = 0           # cuando se leyo por ultima vez
+        self.history_dirty = True     # hay que (re)leerlo: al empezar y tras cada partida
+        self.history_busy = False
+        self.rest_hint = None         # {"losses": n, "game": id} si llevas una racha de derrotas
+        self.rest_logged = None
+        self.in_game = False
+        self.history_ended = None     # cuando termino la ultima partida (su resultado tarda en aparecer)
+        self.history_next = 0
+        LANG["code"] = cfg.get("idioma", "es")
         self.reset()
 
     def reset(self):
@@ -265,11 +334,18 @@ class AutoChampSelect:
         self.last_reason = None
         self.phase_end = None         # cuando se acaba tu turno segun el reloj del cliente
         self.offer_state = None       # 3 opciones que se le dan al usuario (ban o pick) y su cuenta atras
+        self.mode = None              # modo de juego de esta seleccion (CLASSIC, ARAM, CHERRY = Arena...)
+        self.aram_next = 0            # ARAM: cuando volver a mirar el banco
+        self.aram_failed = set()      # ARAM: campeones del banco que el cliente no dejo tomar
+        self.aram_rerolled = False
+        self.warning_for = None       # (campeon, linea, rival) del que ya se calculo el aviso de matchup
+        self.augments_for = None      # Arena: campeon del que ya se pusieron los aumentos recomendados
         # Lo que muestra la interfaz de la seleccion actual
         self.view = {"lane": None, "ban": None, "ban_rate": None, "hover": None, "pick": None,
                      "reason": None, "reason_vs": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
-                     "items": None, "items_note": None, "skills": None, "choice": None}
+                     "items": None, "items_note": None, "skills": None, "choice": None,
+                     "warning": None, "augments": None, "mode": None}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -318,6 +394,294 @@ class AutoChampSelect:
             if self.champ_by_name.get(norm(main_name)) == main_id:
                 return any(self.champ_by_name.get(norm(e)) == enemy_id for e in enemies)
         return False
+
+    # ---- tu historial: con que campeones ganas tu y si llevas una racha de derrotas
+    def track_games(self, phase):
+        if phase in ("GameStart", "InProgress", "Reconnect"):
+            self.in_game = True
+        elif self.in_game:
+            self.in_game = False      # acaba de terminar una partida: su resultado entra al historial
+            self.history_dirty = True
+            self.history_ended = time.time()
+            self.history_next = time.time() + 5
+        if self.history_dirty and not self.history_busy and time.time() >= self.history_next:
+            self.history_busy = True
+            threading.Thread(target=self.load_history, daemon=True).start()
+
+    def load_history(self):
+        """Lee de fondo tus ultimas 100 partidas del cliente (no frena la seleccion)."""
+        try:
+            puuid = (self.lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+            data = self.lcu.get("/lol-match-history/v1/products/lol/current-summoner/matches"
+                                "?begIndex=0&endIndex=100") or {}
+            out = []
+            for g in (data.get("games") or {}).get("games") or []:
+                parts = g.get("participants") or []
+                pid = next((i.get("participantId") for i in g.get("participantIdentities") or []
+                            if (i.get("player") or {}).get("puuid") == puuid), None)
+                me = next((x for x in parts if x.get("participantId") == pid), None) or (
+                    parts[0] if len(parts) == 1 else None)
+                if not me or (g.get("gameDuration") or 0) < 300:   # las repeticiones (remakes) no cuentan
+                    continue
+                out.append({"id": g.get("gameId"), "champ": me.get("championId"),
+                            "win": bool((me.get("stats") or {}).get("win")), "queue": g.get("queueId"),
+                            "when": (g.get("gameCreation") or 0) / 1000, "secs": g.get("gameDuration") or 0})
+            out.sort(key=lambda x: x["when"], reverse=True)
+            stats = {}
+            for x in out:
+                if x["queue"] in RIFT_QUEUES:
+                    st = stats.setdefault(x["champ"], [0, 0])
+                    st[0] += x["win"]
+                    st[1] += 1
+            old = self.history[0]["id"] if self.history else None
+            new = out[0]["id"] if out else None
+            first = not self.history_at
+            self.history, self.my_stats, self.history_at = out, stats, time.time()
+            if self.history_ended and new == old and time.time() - self.history_ended < 300:
+                self.history_next = time.time() + 20   # la partida aun no aparece: se mira otra vez
+            else:
+                self.history_dirty = False
+            if first and stats:
+                log(T(f"Leí tu historial: {sum(v[1] for v in stats.values())} partidas recientes en la Grieta.",
+                      f"Read your match history: {sum(v[1] for v in stats.values())} recent Summoner's Rift games."))
+            self.check_rest()
+        except Exception as e:
+            self.history_next = time.time() + 60
+            if not self.history_at:
+                log(T(f"No pude leer tu historial de partidas ({e}).", f"Couldn't read your match history ({e})."))
+        finally:
+            self.history_busy = False
+
+    def check_rest(self):
+        """3 derrotas seguidas (sin un descanso largo entre medias): se sugiere un descanso."""
+        streak, newer = 0, None
+        for x in self.history:
+            if not x["queue"] or x["queue"] <= 0 or x["queue"] >= 3000:   # personalizadas y practica
+                continue
+            if newer is not None and newer - (x["when"] + x["secs"]) > 3600:
+                break   # paso mas de 1 h entre partidas: es otra sesion
+            if x["win"]:
+                break
+            streak += 1
+            newer = x["when"]
+        last = self.history[0] if self.history else None
+        recent = last and time.time() - (last["when"] + last["secs"]) < 2 * 3600
+        if self.cfg.get("aviso_descanso", True) and streak >= 3 and recent:
+            self.rest_hint = {"losses": streak, "game": last["id"]}
+            if self.rest_logged != last["id"]:
+                self.rest_logged = last["id"]
+                log(T(f"Llevas {streak} derrotas seguidas. Un descanso de 10-15 minutos suele ayudar.",
+                      f"That's {streak} losses in a row. A 10-15 minute break usually helps."))
+        else:
+            self.rest_hint = None
+
+    def personal(self, cid):
+        """(ajuste, (victorias, partidas)): cuanto mejor o peor te va A TI con ese campeon."""
+        if not self.cfg.get("historial_propio", True):
+            return 0.0, None
+        w, g = self.my_stats.get(cid, (0, 0))
+        if g < 3:
+            return 0.0, None
+        # con pocas partidas pesa poco; con 30 o mas, pesa la mitad de tu diferencia con el 50 %
+        adj = (smooth(w, g, 10) - 0.5) * min(g, 30) / 30 * 0.5
+        return max(-0.04, min(0.04, adj)), (w, g)   # como mucho 4 puntos: no tapa un matchup muy malo
+
+    # ---- lo que necesita tu equipo y tu pareja de la linea de abajo
+    def team_needs(self, ctx):
+        allies = [c for c in ctx.get("allies") or () if c]
+        if not self.cfg.get("composicion_equipo", True) or len(allies) < 2:
+            return None
+        ap = ad = 0.0
+        tank = False
+        for a in allies:
+            i = self.champ_info(a)
+            if i["dmg"] == "kMagic": ap += 1
+            elif i["dmg"] == "kPhysical": ad += 1
+            elif i["dmg"] == "kMixed": ap += .5; ad += .5
+            tank = tank or "tank" in i["roles"]
+        n = len(allies)
+        want = "kMagic" if ad >= max(2, n - .5) else "kPhysical" if ap >= max(2, n - .5) else None
+        want_tank = n >= 3 and not tank and ctx.get("opgg_pos") in ("TOP", "JUNGLE", "SUPPORT")
+        return {"dmg": want, "tank": want_tank} if (want or want_tank) else None
+
+    def comp_bonus(self, cid, needs):
+        if not needs:
+            return 0.0, []
+        i, b, notes = self.champ_info(cid), 0.0, []
+        if needs["dmg"]:
+            if i["dmg"] == needs["dmg"]:
+                b += 0.02
+                notes.append(T("da el daño mágico que le falta a tu equipo", "adds the magic damage your team lacks")
+                             if needs["dmg"] == "kMagic" else
+                             T("da el daño físico que le falta a tu equipo", "adds the physical damage your team lacks"))
+            elif i["dmg"] == "kMixed":
+                b += 0.01
+            elif i["dmg"]:
+                b -= 0.01
+        if needs["tank"] and "tank" in i["roles"]:
+            b += 0.015
+            notes.append(T("es el tanque que le falta a tu equipo", "is the tank your team lacks"))
+        return b, notes
+
+    def partner(self, ctx):
+        """ADC o support: tu compañero de linea (campeon, su linea) si ya eligio o esta mirando uno."""
+        pos = ctx.get("opgg_pos")
+        if not self.cfg.get("sinergia", True) or pos not in ("ADC", "SUPPORT"):
+            return None
+        other = "SUPPORT" if pos == "ADC" else "ADC"
+        cid = (ctx.get("ally_lanes") or {}).get(other)
+        return (cid, other) if cid else None
+
+    def adjustments(self, ctx, cands, table):
+        """Ajustes al win rate de cada candidato (tu historial, tu equipo, tu pareja) y sus motivos."""
+        needs = self.team_needs(ctx)
+        part = self.partner(ctx)
+        syn = {}
+        if part:
+            syn = {r["synergy_champion_id"]: r for r in self.stats.synergies(*part)
+                   if r.get("synergy_position") == ctx["opgg_pos"] and r.get("play", 0) >= 200}
+        adj, notes = {}, {}
+        for c in cands:
+            d, n = 0.0, []
+            pb, rec = self.personal(c)
+            if rec:
+                d += pb
+                if pb > 0.003:
+                    n.append(T(f"tú ganas el {rec[0] / rec[1]:.0%} con él ({rec[1]} partidas)",
+                               f"you win {rec[0] / rec[1]:.0%} with it ({rec[1]} games)"))
+            cb, cn = self.comp_bonus(c, needs)
+            d += cb
+            n += cn
+            row = syn.get(c)
+            if row and c in table:
+                together = smooth(row["win"], row["play"], 200)
+                sb = max(-0.02, min(0.02, (together - table[c].get("win_rate", 0.5)) * 0.5))
+                d += sb
+                if sb >= 0.004:
+                    n.append(T(f"combina bien con tu {self.name(part[0])} (ganan el {together:.1%} juntos)",
+                               f"pairs well with your {self.name(part[0])} ({together:.1%} win rate together)"))
+            adj[c], notes[c] = d, n
+        return adj, notes
+
+    # ---- aviso de matchup dificil
+    def matchup_warning(self, cid, opgg_pos, vs):
+        if not self.cfg.get("aviso_matchup", True) or not vs:
+            return None
+        row = next((r for r in self.stats.counters(cid, opgg_pos) if r.get("champion_id") == vs), None)
+        if not row or row.get("play", 0) < 100:
+            return None
+        wr = smooth(row["win"], row["play"], 100)
+        if wr >= self.cfg.get("matchup_dificil", 0.47):
+            return None
+        tips = []
+        rv = self.champ_info(vs)
+        if rv["dmg"] == "kMagic":
+            tips.append(T("Su daño es mágico: compra resistencia mágica pronto (por ejemplo, Botas de Mercurio).",
+                          "Their damage is magic: buy magic resist early (e.g. Mercury's Treads)."))
+        elif rv["dmg"] == "kPhysical":
+            tips.append(T("Su daño es físico: compra armadura pronto (por ejemplo, Botas de Acero Reforzado).",
+                          "Their damage is physical: buy armor early (e.g. Plated Steelcaps)."))
+        role = next((x for x in rv["roles"] if x in CLASS_TIPS), None)
+        if role:
+            tips.append(T(*CLASS_TIPS[role]))
+        try:
+            rates = {g["game_length"]: g["rate"] for g in (self.stats.build(cid, opgg_pos) or {}).get("game_lengths") or []}
+            early, late = rates.get(25) or rates.get(0), rates.get(40) or rates.get(35)
+            if early and late and late - early >= 0.015:
+                tips.append(T("Tu campeón mejora en partidas largas: no fuerces peleas, farmea y espera tu momento.",
+                              "Your champion gets stronger in long games: don't force fights, farm and wait."))
+            elif early and late and early - late >= 0.015:
+                tips.append(T("Tu campeón es más fuerte al principio: busca ventaja antes del minuto 25.",
+                              "Your champion is stronger early: look for an advantage before minute 25."))
+        except Exception:
+            pass
+        log(T(f"Matchup difícil: {self.name(cid)} solo le gana a {self.name(vs)} el {wr:.1%} de las veces. "
+              f"Consejos: {' '.join(tips)}",
+              f"Hard matchup: {self.name(cid)} only beats {self.name(vs)} {wr:.1%} of the time. "
+              f"Tips: {' '.join(tips)}"))
+        return {"vs": vs, "wr": wr, "tips": tips[:3]}
+
+    # ---- ARAM: el mejor campeon entre el tuyo y el banco
+    def aram(self, s, me):
+        if not self.cfg.get("aram_auto", True) or time.time() < self.aram_next:
+            return
+        self.aram_next = time.time() + 1.0
+        mine = me.get("championId") or 0
+        if not mine:
+            return
+        try:
+            table = self.stats.aram_table()
+        except Exception as e:
+            self.aram_next = time.time() + 15
+            log(T(f"No pude leer las estadísticas de ARAM ({e}).", f"Couldn't read ARAM stats ({e})."))
+            return
+        mains = set(self.mains())
+
+        def wr(c):
+            w, p = table.get(c, (0.5, 0))
+            return smooth(w * p, p)
+
+        score = lambda c: wr(c) + (0.02 if c in mains else 0)   # tus mains tienen un poco de ventaja
+        fails = self.__dict__.setdefault("_aram_fail_count", {})
+        bench = [b.get("championId") for b in s.get("benchChampions") or []
+                 if b.get("championId") in table and fails.get(b.get("championId"), 0) < 3]
+        best = max(bench, key=score, default=None)
+        if best and score(best) >= score(mine) + 0.01:
+            try:
+                self.lcu.post(f"/lol-champ-select/v1/session/bench/swap/{best}")
+                log(T(f"ARAM: cambié {self.name(mine)} por {self.name(best)} del banco "
+                      f"(gana el {wr(best):.1%} contra {wr(mine):.1%}).",
+                      f"ARAM: swapped {self.name(mine)} for {self.name(best)} from the bench "
+                      f"({wr(best):.1%} vs {wr(mine):.1%} win rate)."))
+                self.aram_next = time.time() + 2
+            except Exception:
+                fails[best] = fails.get(best, 0) + 1
+            return
+        self.view.update(pick=mine, hover=mine,
+                         reason=T(f"en ARAM gana el {wr(mine):.1%} de sus partidas",
+                                  f"wins {wr(mine):.1%} of its ARAM games"))
+        if (self.cfg.get("aram_reroll", True) and not self.aram_rerolled and mine not in mains
+                and (s.get("rerollsRemaining") or 0) > 0 and wr(mine) < 0.49):
+            self.aram_rerolled = True
+            try:
+                self.lcu.post("/lol-champ-select/v1/session/my-selection/reroll")
+                log(T(f"ARAM: {self.name(mine)} gana poco ({wr(mine):.1%}) y nada del banco es mejor: lo cambié al azar.",
+                      f"ARAM: {self.name(mine)} wins little ({wr(mine):.1%}) and nothing on the bench is better: rerolled."))
+            except Exception as e:
+                log(T(f"ARAM: no pude cambiar el campeón al azar ({e}).", f"ARAM: couldn't reroll ({e})."))
+
+    # ---- Arena: aumentos recomendados (se eligen dentro de la partida; aqui solo se muestran)
+    def arena_augments(self, cid):
+        if self.augments_for == cid:
+            return
+        self.augments_for = cid
+        try:
+            groups = (self.stats.arena_build(cid) or {}).get("augment_group") or []
+            info = {a["id"]: a for a in self.lcu.get("/lol-game-data/assets/v1/cherry-augments.json") or []}
+        except Exception as e:
+            log(T(f"No pude leer los aumentos de Arena ({e}).", f"Couldn't read Arena augments ({e})."))
+            return
+        by_rarity = {}
+        for gr in groups:
+            for a in gr.get("augments") or []:
+                meta = info.get(a.get("id"))
+                if meta and a.get("play"):
+                    by_rarity.setdefault(meta.get("rarity"), []).append((smooth(a.get("win", 0), a["play"], 200), a, meta))
+        out = []
+        for rk, label in (("kSilver", ("Plata", "Silver")), ("kGold", ("Oro", "Gold")),
+                          ("kPrismatic", ("Prismático", "Prismatic"))):
+            rows = by_rarity.get(rk) or []
+            if not rows:
+                continue
+            top = max(a["play"] for _, a, _ in rows)
+            rows = sorted((x for x in rows if x[1]["play"] >= top * 0.05), key=lambda x: -x[0])[:3]
+            out.append({"rarity": T(*label), "list": [{"id": a["id"], "name": m.get("nameTRA") or str(a["id"]),
+                                                        "icon": m.get("augmentSmallIconPath"), "wr": sc}
+                                                       for sc, a, m in rows]})
+        self.view["augments"] = out or None
+        if out:
+            log(T(f"Aumentos recomendados para {self.name(cid)} en Arena: ", f"Recommended Arena augments for {self.name(cid)}: ")
+                + "; ".join(f"{g['rarity']}: {', '.join(x['name'] for x in g['list'])}" for g in out) + ".")
 
     # ---- reloj del cliente: ningun ajuste puede hacer que se te pase el turno
     SAFETY = 3.0   # segundos de margen antes de que el cliente cierre el turno
@@ -392,6 +756,7 @@ class AutoChampSelect:
     def tick(self):
         phase = self.last_phase = self.lcu.get("/lol-gameflow/v1/gameflow-phase")
         self.stats.local.cached_only = False
+        self.track_games(phase)
         if phase == "ReadyCheck":
             if self.cfg.get("auto_accept", True):
                 rc = self.lcu.get("/lol-matchmaking/v1/ready-check") or {}
@@ -475,6 +840,24 @@ class AutoChampSelect:
             log(f"Empezó la selección de campeón. Tu línea: {LANE_NAMES.get(pos, 'sin línea (blind)')}.")
             self.announced = True
 
+        if self.mode is None:
+            try:
+                gd = (self.lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}
+                self.mode = (gd.get("queue") or {}).get("gameMode") or ""
+            except Exception:
+                self.mode = ""
+            if s.get("benchEnabled") and self.mode not in ("ARAM", "KIWI"):
+                self.mode = "ARAM"
+            self.view["mode"] = self.mode
+            if self.mode in ("ARAM", "KIWI"):
+                log(T("Es ARAM: si en el banco hay un campeón mejor que el tuyo, lo cambio.",
+                      "It's ARAM: if the bench has a better champion than yours, I'll swap."))
+            elif self.mode == "CHERRY":
+                log(T("Es Arena: elijo con las estadísticas de Arena y te muestro los mejores aumentos.",
+                      "It's Arena: I pick with Arena stats and show you the best augments."))
+        if s.get("benchEnabled") and self.cfg.get("auto_pick", True):
+            self.aram(s, me)
+
         actions = [a for group in s.get("actions", []) for a in group]
         if self.seat and self.seat != (cell, pos):
             self.seat_changed(self.seat, cell, pos, me, actions)
@@ -524,9 +907,17 @@ class AutoChampSelect:
                     for p in s["myTeam"]],
             enemies=[p.get("championId") or 0 for p in s.get("theirTeam", [])],
             bans=sorted(banned))
+        # Lo que lleva cada aliado (bloqueado o mirando): para la composicion y la pareja de bot
+        ally_lanes = {}
+        for p in s["myTeam"]:
+            lane = LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper())
+            c = p.get("championId") or p.get("championPickIntent") or 0
+            if p["cellId"] != cell and lane and c:
+                ally_lanes[lane] = c
         ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken,
-                   ally_intent=ally_intent, enemies=enemies)
+                   ally_intent=ally_intent, enemies=enemies, allies=allies, ally_lanes=ally_lanes)
         self.prefetch_counters(enemies)
+        self.prefetch_extra(ctx)
         # En los ultimos segundos del turno se decide solo con lo ya descargado: si te cambian
         # de linea u orden al final, no se pierde el turno esperando a internet.
         self.stats.local.cached_only = self.phase_end is not None and self.phase_end - time.time() < 8
@@ -545,6 +936,12 @@ class AutoChampSelect:
 
         if my_locked and me.get("championId") and self.cfg.get("skin_aleatoria", True):
             self.random_skin(me)
+        if self.mode == "CHERRY":
+            # Arena: sin runas ni linea; los aumentos se eligen en la partida (aqui se recomiendan)
+            if my_locked and me.get("championId"):
+                self.view.update(pick=me["championId"], hover=me["championId"])
+                self.arena_augments(me["championId"])
+            return
         if me.get("championId"):
             pick_pending = any(a["type"] == "pick" and a["id"] not in self.done_actions for a in my_actions)
             # Runas, hechizos y objetos SI van a internet (necesitan los datos de tu linea), pero si tu
@@ -606,6 +1003,26 @@ class AutoChampSelect:
                 except Exception:
                     self._prefetched.discard((vs, lane))   # se reintenta en otro momento
         if todo:
+            threading.Thread(target=run, daemon=True).start()
+
+    def prefetch_extra(self, ctx):
+        """De fondo: sinergias con tu pareja de bot y el tipo de cada campeon de tu linea
+        (para la composicion), asi elegir no espera a nada."""
+        todo = []
+        part = self.partner(ctx)
+        if part and ("syn",) + part not in self._prefetched:
+            self._prefetched.add(("syn",) + part)
+            todo.append(lambda: self.stats.synergies(*part))
+        lane = ctx.get("opgg_pos")
+        if lane and self.cfg.get("composicion_equipo", True) and ("info", lane) not in self._prefetched:
+            self._prefetched.add(("info", lane))
+            todo.append(lambda: [self.champ_info(c) for c in self.stats.lane_table(lane)])
+        for fn in todo:
+            def run(fn=fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
             threading.Thread(target=run, daemon=True).start()
 
     def seat_changed(self, old, cell, pos, me, actions):
@@ -740,6 +1157,19 @@ class AutoChampSelect:
         opgg_pos = ctx["opgg_pos"]
         unavailable = ctx["banned"] | ctx["taken"]
         mains = [m for m in self.mains(opgg_pos) if m in pickable and m not in unavailable]
+        if self.mode == "CHERRY":   # Arena: estadisticas de Arena (quedar entre los 4 primeros)
+            table = self.stats.arena_table()
+            sc = {c: smooth(w, p) for c, (w, p) in table.items()
+                  if p >= 300 and c in pickable and c not in unavailable}
+            good = [(sc[m], m) for m in mains if m in sc and sc[m] >= 0.48]
+            if good:
+                v, m = max(good)
+                return m, T(f"es tu main y en Arena queda entre los 4 primeros el {v:.1%} de las veces",
+                            f"it's your main and finishes top 4 in Arena {v:.1%} of the time")
+            if sc:
+                v, c = max((v, c) for c, v in sc.items())
+                return c, T(f"es el mejor de Arena: queda entre los 4 primeros el {v:.1%} de las veces",
+                            f"best Arena pick: finishes top 4 {v:.1%} of the time")
         if not opgg_pos:  # blind / sin linea: primer main disponible
             if mains:
                 return mains[0], "es tu main (partida sin líneas)"
@@ -793,12 +1223,18 @@ class AutoChampSelect:
             if safe:
                 return safe
 
+        # Ajustes: tu propio historial, lo que le falta a tu equipo y tu pareja de la linea de abajo
+        raw = dict(scores)
+        adj, notes = self.adjustments(ctx, list(scores), table)
+        for c in scores:
+            scores[c] += adj.get(c, 0.0)
+        extra = lambda c: (", y " + ", y ".join(notes[c]) if LANG["code"] != "en" else ", and " + ", and ".join(notes[c]))             if notes.get(c) else ""
         good = self.cfg.get("main_winrate_minimo", 0.49)
         main_scores = [(scores[m], m) for m in mains if m in scores]
         if main_scores:
             sc, m = max(main_scores)
             if sc >= good:
-                return m, f"es tu main y gana el {sc:.1%} de las veces{vs_txt}"
+                return m, f"es tu main y gana el {raw[m]:.1%} de las veces{vs_txt}{extra(m)}"
         # Para elegir fuera de tus mains, solo campeones que de verdad se juegan en esa linea
         # (evita picks raros como Karthus ADC aunque tengan buen win rate).
         meta_role = self.cfg.get("rol_principal_minimo", 0.5)
@@ -809,7 +1245,7 @@ class AutoChampSelect:
             return (mains[0], "es tu main (no hay datos de internet)") if mains else (None, "no encontré candidatos")
         sc, best = max(candidates)
         why = f"tus mains no rinden bien{vs_txt}, así que " if mains else ""
-        return best, f"{why}es la mejor opción{vs_txt}: gana el {sc:.1%} de las veces"
+        return best, f"{why}es la mejor opción{vs_txt}: gana el {raw.get(best, sc):.1%} de las veces{extra(best)}"
 
     def safe_pick(self, opgg_pos, table, pickable, unavailable):
         """Campeon de la linea con buen win rate y sin counters fuertes (sus peores matchups no son malos)."""
@@ -972,6 +1408,12 @@ class AutoChampSelect:
             vs = None
         key = (cid, opgg_pos, vs)
         self.view.update(vs=vs, pick=self.view.get("pick") or cid)
+        if self.warning_for != key:
+            self.warning_for = key
+            try:
+                self.view["warning"] = self.matchup_warning(cid, opgg_pos, vs)
+            except Exception:
+                self.view["warning"] = None
         if vs and self.view.get("reason_vs") != vs:
             # El rival de linea cambio (o aparecio) despues de elegir: el texto se rehace contra el nuevo.
             self.view.update(reason=self.matchup_reason(cid, opgg_pos, vs), reason_vs=vs)
@@ -1110,12 +1552,14 @@ class AutoChampSelect:
         if not blocks:
             log("No encontré objetos para este campeón.")
             return
+        # el set de la tienda va en tu idioma; se marca el bloque "contra su equipo" para la interfaz
+        blocks = [(tr(t), ids, t.startswith("Contra su equipo")) for t, ids in blocks]
 
         title = f"LoL Buddy - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
         new = {"title": title, "uid": f"lolauto-{cid}", "associatedChampions": [cid], "associatedMaps": [11],
                "map": "any", "mode": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
                "preferredItemSlots": [],
-               "blocks": [{"type": t, "items": [{"id": str(i), "count": 1} for i in ids]} for t, ids in blocks]}
+               "blocks": [{"type": t, "items": [{"id": str(i), "count": 1} for i in ids]} for t, ids, _ in blocks]}
         summ = self.lcu.get("/lol-summoner/v1/current-summoner") or {}
         sid = summ.get("summonerId")
         path = f"/lol-item-sets/v1/item-sets/{sid}/sets"
@@ -1123,7 +1567,7 @@ class AutoChampSelect:
         sets = [s for s in cur.get("itemSets") or [] if not str(s.get("uid", "")).startswith("lolauto")]
         self.lcu.req("PUT", path, {"accountId": cur.get("accountId") or summ.get("accountId"),
                                    "itemSets": [new] + sets, "timestamp": int(time.time() * 1000)})
-        self.view["items"] = [{"t": t, "ids": ids} for t, ids in blocks]
+        self.view["items"] = [{"t": t, "ids": ids, "counter": c} for t, ids, c in blocks]
         self.view["items_note"] = f"Enemigos: {ap:g} AP · {ad:g} AD" + (
             f" · curan: {', '.join(self.name(h) for h in healers)}" if healers else "")
         names = lambda ids: ", ".join(items[i]["name"] for i in ids)

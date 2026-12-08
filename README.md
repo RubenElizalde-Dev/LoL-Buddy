@@ -2,6 +2,11 @@
 
 > 🤖 Este proyecto fue hecho con inteligencia artificial (Claude, de Anthropic): el código y la interfaz. El icono del pingüino lo hizo Kodda.
 
+<p align="center">
+  <a href="comercial/lol-buddy-comercial.mp4"><img src="comercial/preview.gif" width="300" alt="Comercial de LoL Buddy"></a><br>
+  <sub>▶️ <a href="comercial/lol-buddy-comercial.mp4">Ver el comercial con sonido (MP4)</a></sub>
+</p>
+
 Asistente para la selección de campeón de **League of Legends**. Lo dejas abierto, buscas partida y juegas: el programa se encarga del resto.
 
 ## Qué hace

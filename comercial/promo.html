@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>LoL Buddy promo</title>
+<style>
+:root{--gold:#c8aa6e;--gold-hi:#f0e6d2;--teal:#0ac8b9;--red:#e84057;--green:#3ddc97;--text:#e8e2d4;--muted:#8a94a8;--panel:rgba(14,21,38,.92);--line:rgba(200,170,110,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#05080f;font-family:"Segoe UI",system-ui,sans-serif;color:var(--text)}
+#bg{position:absolute;inset:0;background:
+  radial-gradient(900px 700px at 20% 15%,rgba(10,200,185,.18),transparent 60%),
+  radial-gradient(900px 800px at 85% 85%,rgba(200,170,110,.18),transparent 60%),
+  linear-gradient(180deg,#05080f,#0a1020 50%,#05080f)}
+.glow{position:absolute;width:700px;height:700px;border-radius:50%;filter:blur(90px);opacity:.35}
+#g1{background:#0ac8b9;left:-200px;top:300px;animation:drift 30s linear both}
+#g2{background:#785a28;right:-250px;top:1100px;animation:drift2 30s linear both}
+@keyframes drift{to{transform:translate(400px,600px)}}
+@keyframes drift2{to{transform:translate(-350px,-500px)}}
+#grid{position:absolute;inset:0;opacity:.07;background-image:linear-gradient(var(--gold) 1px,transparent 1px),linear-gradient(90deg,var(--gold) 1px,transparent 1px);background-size:90px 90px;animation:gridmove 30s linear both}
+@keyframes gridmove{to{background-position:0 900px}}
+
+.scene{position:absolute;inset:0;opacity:0;animation:scene calc(var(--len)*1s) linear calc(var(--s)*1s) both}
+@keyframes scene{0%{opacity:0;transform:scale(1.04)}6%{opacity:1;transform:none}94%{opacity:1;transform:none}100%{opacity:0;transform:scale(.97)}}
+.in{animation:pop .55s cubic-bezier(.2,1.4,.4,1) calc(var(--d)*1s) both}
+@keyframes pop{from{opacity:0;transform:translateY(60px) scale(.94)}to{opacity:1;transform:none}}
+.fade{animation:fadein .5s ease calc(var(--d)*1s) both}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+
+.cap{position:absolute;left:70px;right:70px;text-align:center;font-weight:800;font-size:84px;line-height:1.08;letter-spacing:-1px;text-shadow:0 6px 30px rgba(0,0,0,.6)}
+.cap b{color:var(--teal)}
+.cap i{font-style:normal;color:var(--gold)}
+.sub{position:absolute;left:80px;right:80px;text-align:center;font-size:46px;color:var(--muted);font-weight:600}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:28px;box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+.brand{display:flex;align-items:center;gap:22px;font-weight:800;font-size:44px;color:var(--gold-hi)}
+.brand img{width:72px;height:72px;border-radius:16px}
+
+/* S1 */
+#queue{position:absolute;left:190px;top:820px;width:700px;height:700px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#queue svg{position:absolute;inset:0}
+#ring{stroke-dasharray:2042;animation:drain 2.4s linear .5s both}
+@keyframes drain{from{stroke-dashoffset:0}to{stroke-dashoffset:2042}}
+.qt{text-align:center;white-space:nowrap;font-size:44px;font-weight:800;color:var(--gold-hi);letter-spacing:3px}
+.qbtn{margin-top:40px;padding:26px 70px;border:3px solid var(--teal);border-radius:14px;font-size:50px;font-weight:800;color:var(--teal);letter-spacing:4px}
+#missed{position:absolute;left:120px;right:120px;top:1100px;text-align:center;font-size:96px;font-weight:900;color:var(--red);letter-spacing:4px;transform:rotate(-8deg);animation:stamp .35s cubic-bezier(.2,1.6,.4,1) 2.95s both;text-shadow:0 0 40px rgba(232,64,87,.6)}
+@keyframes stamp{from{opacity:0;transform:rotate(-8deg) scale(2.2)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
+#qdim{position:absolute;inset:0;animation:dim .3s 2.9s both}
+@keyframes dim{from{opacity:1}to{opacity:.25}}
+
+/* S2 */
+#app{position:absolute;left:90px;right:90px;top:640px;padding:50px 54px}
+.step{display:flex;align-items:center;gap:34px;padding:34px 0;border-top:1px solid rgba(255,255,255,.07);font-size:50px;font-weight:700}
+.step:first-of-type{border-top:0}
+.chk{flex:0 0 96px;height:96px;border-radius:50%;display:grid;place-items:center;background:rgba(61,220,151,.15);border:3px solid var(--green);color:var(--green);font-size:56px}
+.step small{display:block;font-size:36px;color:var(--muted);font-weight:600;margin-top:6px}
+.champ{display:inline-grid;place-items:center;width:96px;height:96px;border-radius:18px;font-size:44px;font-weight:900;color:#05080f}
+
+/* S3 */
+#phone{position:absolute;left:250px;top:620px;width:580px;height:1180px;border-radius:80px;background:#000;border:14px solid #1d2433;box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 0 3px rgba(200,170,110,.25)}
+#screen{position:absolute;inset:0;border-radius:66px;overflow:hidden;background:linear-gradient(180deg,#0a1020,#05080f)}
+#notch{position:absolute;left:50%;top:18px;width:150px;height:42px;margin-left:-75px;border-radius:24px;background:#000;z-index:5}
+#notif{position:absolute;left:22px;right:22px;top:90px;padding:26px;border-radius:30px;background:rgba(40,48,66,.97);display:flex;gap:20px;align-items:center;animation:slide .6s cubic-bezier(.2,1.3,.4,1) 9.3s both,slideout .4s ease-in 10.5s forwards;z-index:4}
+@keyframes slideout{to{transform:translateY(-300px);opacity:0}}
+@keyframes slide{from{transform:translateY(-260px)}to{transform:none}}
+#notif img{width:74px;height:74px;border-radius:16px}
+#notif b{display:block;font-size:30px;color:#fff}
+#notif span{font-size:27px;color:#c9cfdb}
+#pickui{position:absolute;inset:0;padding:150px 34px 40px;animation:fadein .4s 10.6s both}
+.ph{font-size:34px;font-weight:800;color:var(--gold-hi);margin-bottom:8px}
+.pm{font-size:25px;color:var(--muted);margin-bottom:26px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.opt{padding:22px 12px;border-radius:20px;border:2px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);text-align:center;font-size:28px;font-weight:700}
+.opt .champ{display:grid;width:110px;height:110px;margin:0 auto 12px;font-size:48px}
+.opt small{display:block;color:var(--green);font-size:24px}
+#sel{animation:selp .3s 11.6s both}
+@keyframes selp{to{border-color:var(--teal);background:rgba(10,200,185,.15);box-shadow:0 0 0 4px rgba(10,200,185,.25)}}
+.pbtn{margin-top:30px;padding:26px;border-radius:20px;text-align:center;font-size:32px;font-weight:800;background:var(--teal);color:#05080f}
+#tap{position:absolute;width:90px;height:90px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid #fff;left:120px;top:330px;opacity:0;animation:tap 1.2s 11.2s both}
+@keyframes tap{0%{opacity:0;transform:translate(160px,260px)}40%{opacity:1;transform:none}55%{transform:scale(.75)}70%{transform:none;opacity:1}100%{opacity:0}}
+
+/* S4 */
+.warn{position:absolute;left:80px;right:80px;padding:44px 48px;display:flex;gap:36px;align-items:center}
+.warn .ic{flex:0 0 120px;height:120px;border-radius:30px;display:grid;place-items:center;font-size:66px}
+.warn h3{font-size:50px;font-weight:800;margin-bottom:10px}
+.warn p{font-size:38px;color:#c9cfdb;line-height:1.3}
+.warn p b{color:var(--gold-hi)}
+
+/* S5 */
+#plan{position:absolute;left:80px;right:80px;top:600px;padding:46px 50px}
+.pk{display:flex;gap:26px;align-items:flex-start;padding:24px 0;font-size:38px;line-height:1.3;border-top:1px solid rgba(255,255,255,.07)}
+.pk:first-of-type{border-top:0}
+.pk b{flex:0 0 250px;color:var(--gold);font-size:34px;text-transform:uppercase;letter-spacing:2px;padding-top:4px}
+.timers{position:absolute;left:80px;right:80px;top:1350px;display:grid;grid-template-columns:1fr 1fr;gap:34px}
+.tm{padding:40px 30px;text-align:center}
+.tm .lbl{font-size:40px;font-weight:700;color:var(--muted)}
+.tm .num{font-size:120px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+#tdrag .num{color:var(--teal)} #tbaron .num{color:#b48cff}
+
+/* S6 */
+#week{position:absolute;left:80px;right:80px;top:600px;padding:46px 50px}
+.wrow{display:flex;justify-content:space-between;align-items:center;padding:24px 0;font-size:42px;border-top:1px solid rgba(255,255,255,.07)}
+.wrow:first-of-type{border-top:0}
+.wrow span{color:var(--muted)}
+.wrow b.g{color:var(--green)} .wrow b.r{color:var(--red)}
+#goal{position:absolute;left:80px;right:80px;top:1290px;padding:46px 50px}
+#goal h3{font-size:44px;margin-bottom:26px;display:flex;justify-content:space-between}
+#goal h3 span{color:var(--gold)}
+.bar{height:44px;border-radius:22px;background:rgba(255,255,255,.08);overflow:hidden}
+#fill{height:100%;width:20%;border-radius:22px;background:linear-gradient(90deg,var(--teal),var(--gold));animation:fill 1.8s cubic-bezier(.3,.9,.3,1) 24.6s both}
+@keyframes fill{from{width:8%}to{width:76%}}
+#goal p{margin-top:22px;font-size:36px;color:var(--muted)}
+
+/* S7 */
+#end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#end img{width:330px;height:330px;border-radius:70px;box-shadow:0 0 120px rgba(10,200,185,.45)}
+#end h1{font-size:150px;font-weight:900;letter-spacing:-3px;margin-top:50px;background:linear-gradient(180deg,#f0e6d2,#c8aa6e);-webkit-background-clip:text;color:transparent}
+.tags{display:flex;gap:24px;margin-top:30px}
+.tag{padding:18px 40px;border-radius:999px;border:2px solid var(--teal);color:var(--teal);font-size:44px;font-weight:800}
+#url{margin-top:70px;font-size:40px;color:var(--gold-hi);font-weight:700}
+#url small{display:block;color:var(--muted);font-size:32px;font-weight:600;margin-top:10px}
+#disc{position:absolute;bottom:70px;left:0;right:0;text-align:center;font-size:26px;color:#5a6478}
+</style></head>
+<body>
+<div id="bg"></div><div class="glow" id="g1"></div><div class="glow" id="g2"></div><div id="grid"></div>
+
+<!-- S1: hook 0 - 3.8 -->
+<section class="scene" style="--s:0;--len:3.8">
+  <div class="cap in" style="top:250px;--d:0">¿Fuiste por agua…</div>
+  <div class="cap in" style="top:450px;--d:.6;color:var(--red)">y perdiste la partida?</div>
+  <div id="qdim"><div id="queue" class="in" style="--d:.2">
+    <svg viewBox="0 0 700 700"><circle cx="350" cy="350" r="325" fill="rgba(10,16,32,.9)" stroke="rgba(255,255,255,.08)" stroke-width="14"/><circle id="ring" cx="350" cy="350" r="325" fill="none" stroke="#0ac8b9" stroke-width="14" transform="rotate(-90 350 350)"/></svg>
+    <div class="qt" style="position:relative">PARTIDA ENCONTRADA</div>
+    <div class="qbtn" style="position:relative">ACEPTAR</div>
+  </div></div>
+  <div id="missed">NO ACEPTADA</div>
+</section>
+
+<!-- S2: auto 3.8 - 8.8 -->
+<section class="scene" style="--s:3.8;--len:5">
+  <div class="cap in" style="top:250px;--d:4">Con <b>LoL Buddy</b><br>eso no pasa</div>
+  <div id="app" class="card in" style="--d:4.4">
+    <div class="brand" style="margin-bottom:24px"><img src="icono.png">LoL Buddy <span style="margin-left:auto;font-size:32px;color:var(--green)">● Activo</span></div>
+    <div class="step in" style="--d:5"><div class="chk">✓</div><div>Aceptó la partida<small>en menos de un segundo</small></div></div>
+    <div class="step in" style="--d:5.8"><div class="chk">✓</div><div>Baneó a Zed<small>el rival contra el que más pierdes tú</small></div></div>
+    <div class="step in" style="--d:6.6"><div class="chk">✓</div><div>Eligió a Ahri · Mid<small>tu main, con buena tasa contra su equipo</small></div></div>
+    <div class="step in" style="--d:7.4"><div class="chk">✓</div><div>Runas y hechizos listos<small>sin tocar nada</small></div></div>
+  </div>
+</section>
+
+<!-- S3: phone 8.8 - 13.8 -->
+<section class="scene" style="--s:8.8;--len:5">
+  <div class="cap in" style="top:250px;--d:9">Y lo controlas<br>desde tu <b>celular</b></div>
+  <div id="phone" class="in" style="--d:8.9"><div id="screen">
+    <div id="notch"></div>
+    <div id="notif"><img src="icono.png"><div><b>LoL Buddy</b><span>Te toca elegir. Toca para escoger campeón.</span></div></div>
+    <div id="pickui">
+      <div class="ph">Elige tu campeón</div>
+      <div class="pm">Mid · quedan 24 s</div>
+      <div class="opts">
+        <div class="opt" id="sel"><div class="champ" style="background:#e889c8">A</div>Ahri<small>54% vs su equipo</small></div>
+        <div class="opt"><div class="champ" style="background:#8fb3ff">S</div>Syndra<small>52%</small></div>
+        <div class="opt"><div class="champ" style="background:#ffb36b">O</div>Orianna<small>51%</small></div>
+        <div class="opt"><div class="champ" style="background:#9be38a">V</div>Viktor<small>50%</small></div>
+      </div>
+      <div class="pbtn">Elegir a Ahri</div>
+    </div>
+    <div id="tap"></div>
+  </div></div>
+</section>
+
+<!-- S4: warnings 13.8 - 18.6 -->
+<section class="scene" style="--s:13.8;--len:4.8">
+  <div class="cap in" style="top:250px;--d:14">Te avisa <i>antes</i><br>de elegir</div>
+  <div class="warn card in" style="top:700px;--d:14.5;border-color:rgba(232,64,87,.6)">
+    <div class="ic" style="background:rgba(232,64,87,.15)">⚠️</div>
+    <div><h3 style="color:var(--red)">Rival difícil para ti</h3><p>Contra <b>Zed</b> solo le ganaste <b>1 de 6</b> partidas</p></div>
+  </div>
+  <div class="warn card in" style="top:1060px;--d:15.4;border-color:rgba(61,220,151,.55)">
+    <div class="ic" style="background:rgba(61,220,151,.15)">🤝</div>
+    <div><h3 style="color:var(--green)">Juegas con tu dúo</h3><p><b>Ahri</b> combina bien con el <b>Jinx</b> de tu amigo</p></div>
+  </div>
+  <div class="warn card in" style="top:1420px;--d:16.3;border-color:rgba(10,200,185,.55)">
+    <div class="ic" style="background:rgba(10,200,185,.15)">📈</div>
+    <div><h3 style="color:var(--teal)">Mejor opción: Ahri</h3><p><b>54%</b> de victorias contra su composición</p></div>
+  </div>
+</section>
+
+<!-- S5: in game 18.6 - 23.6 -->
+<section class="scene" style="--s:18.6;--len:5">
+  <div class="cap in" style="top:250px;--d:18.8">Te guía<br>en la <b>partida</b></div>
+  <div id="plan" class="card in" style="--d:19.2">
+    <div class="brand" style="font-size:40px;margin-bottom:16px">🗺️ Plan de partida</div>
+    <div class="pk in" style="--d:19.6"><b>Cómo ganas</b><span>Gana la línea y rota con tu jungla</span></div>
+    <div class="pk in" style="--d:20"><b>Tu momento</b><span>Fuerte del minuto 6 al 20</span></div>
+    <div class="pk in" style="--d:20.4"><b>Cuidado</b><span>Zed te puede matar si estás solo</span></div>
+  </div>
+  <div class="timers">
+    <div class="tm card in" id="tdrag" style="--d:20.9"><div class="lbl">🐉 Dragón</div><div class="num" id="n1">0:42</div></div>
+    <div class="tm card in" id="tbaron" style="--d:21.2"><div class="lbl">👾 Barón</div><div class="num" id="n2">3:10</div></div>
+  </div>
+</section>
+
+<!-- S6: progress 23.6 - 27.4 -->
+<section class="scene" style="--s:23.6;--len:3.8">
+  <div class="cap in" style="top:250px;--d:23.8">Y te ayuda a <i>subir</i></div>
+  <div id="week" class="card in" style="--d:24">
+    <div class="brand" style="font-size:40px;margin-bottom:12px">📅 Tu semana</div>
+    <div class="wrow"><span>Mejor campeón</span><b class="g">Ahri · 71%</b></div>
+    <div class="wrow"><span>Mejor hora</span><b>Noche</b></div>
+    <div class="wrow"><span>Evita</span><b class="r">jugar de madrugada</b></div>
+  </div>
+  <div id="goal" class="card in" style="--d:24.3">
+    <h3>Objetivo <span>Oro I</span></h3>
+    <div class="bar"><div id="fill"></div></div>
+    <p>Te faltan unas 3 victorias</p>
+  </div>
+</section>
+
+<!-- S7: end 27.4 - 31 -->
+<section class="scene" style="--s:27.4;--len:3.7">
+  <div id="end">
+    <img src="icono.png" class="in" style="--d:27.5">
+    <h1 class="in" style="--d:27.8">LoL Buddy</h1>
+    <div class="tags in" style="--d:28.2"><div class="tag">Gratis</div><div class="tag">Windows</div></div>
+    <div id="url" class="in" style="--d:28.6">Descárgalo en GitHub<small>github.com/RubenElizalde-Dev/LoL-Buddy</small></div>
+  </div>
+  <div id="disc" class="fade" style="--d:28.8">LoL Buddy no está respaldado por Riot Games.</div>
+</section>
+
+<script>
+function mmss(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+window.render=function(t){
+  document.getAnimations().forEach(a=>{a.pause();a.currentTime=t*1000});
+  const k=Math.max(0,t-20.9)*8; // fast-forward the timers
+  document.getElementById("n1").textContent=mmss(42-k);
+  document.getElementById("n2").textContent=mmss(190-k);
+};
+if(!/render/.test(location.hash)){let t0=performance.now();(function loop(){render(((performance.now()-t0)/1000)%31);requestAnimationFrame(loop)})()}
+</script>
+</body></html>

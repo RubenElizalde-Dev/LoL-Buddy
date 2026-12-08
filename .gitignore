@@ -28,3 +28,7 @@ movil.json.tmp
 cloudflared
 cloudflared.part
 cloudflared.exe.part
+
+# Comercial: solo se sube el video final y sus fuentes
+comercial/*.wav
+comercial/LoL Buddy - comercial*.mp4

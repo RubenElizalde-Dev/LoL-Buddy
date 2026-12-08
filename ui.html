@@ -449,6 +449,24 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 .alerts li time{color:var(--faint);font-size:11.5px;margin-left:auto;flex:none}
 .racts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 /* plan de partida, temporizadores, duo, repaso semanal, meta de LP y perfiles */
+.pls{display:none;margin-top:18px}
+.pls.on{display:block}
+.pls .pcols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.pls label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.prow{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);margin-bottom:8px}
+.prow.up{border-color:rgba(61,220,151,.35)} .prow.down{border-color:rgba(232,64,87,.4)}
+.prow img{width:40px;height:40px;border-radius:8px;flex:0 0 40px}
+.prow .pm{flex:1;min-width:0}
+.prow .pm b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pm small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.pflags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.pflags span{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.05);color:var(--muted)}
+.pflags span.up{background:rgba(61,220,151,.12);color:var(--green)} .pflags span.down{background:rgba(232,64,87,.12);color:var(--red)}
+.pmet{margin-top:6px;font-size:11.5px;color:var(--gold-hi)}
+.pverd{font-size:11px;font-weight:700;white-space:nowrap;padding:3px 8px;border-radius:6px}
+.pverd.up{color:var(--green);background:rgba(61,220,151,.1)} .pverd.down{color:var(--red);background:rgba(232,64,87,.1)}
+.pls .pempty{font-size:12px;color:var(--muted);padding:8px 2px}
+@media (max-width:900px){.pls .pcols{grid-template-columns:1fr}}
 .plan{display:none;margin-bottom:18px;border-color:rgba(200,170,110,.5)!important}
 .plan.on{display:block}
 .plan .ph{display:flex;align-items:center;gap:12px}
@@ -867,6 +885,10 @@ main{container:main / inline-size;min-width:0}
         <ol id="feed"></ol>
       </div>
     </div>
+    <div class="card pad pls" id="pls">
+      <h3>Jugadores de la partida</h3>
+      <div class="pcols"><div><label>Tu equipo</label><div id="plA"></div></div><div><label>Rivales</label><div id="plE"></div></div></div>
+    </div>
   </section>
 
   <!-- ======== ESTADISTICAS ======== -->
@@ -969,7 +991,7 @@ const I18N = (() => {
     "Orden de habilidades":"Skill order","Aparece al elegir campeon: que habilidad subir en cada nivel.":"Shows up when you pick: which ability to level each level.",
     "Objetos (set en la tienda del juego)":"Items (set in the in-game shop)",
     "Se ponen al elegir campeon y se ajustan al equipo enemigo.":"Set when you pick and adjusted to the enemy team.",
-    "Equipos":"Teams","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
+    "Equipos":"Teams","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
     "Tus mains":"Your mains","Añadir":"Add","Maximiza primero":"Max first","Bloqueado":"Locked","Pre-seleccion":"Hovered",
     "Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).":
       "Up to 5 per lane, in order of preference. Hover a main to remove it or to mark opponents you don't want to play it against (⛔ Avoid).",
@@ -1187,6 +1209,7 @@ const TOGGLES2 = [
   {k:"rivales_dificiles", n:"Rivales difíciles para ti", s:"Miro en tu historial contra quién pierdes para banearlo y elegir mejor contra él"},
   {k:"temporizadores", n:"Temporizadores de jungla", s:"En partida apunto cuándo cae el dragón, el barón o el heraldo y te aviso 1 minuto antes de que reaparezcan"},
   {k:"plan_partida", n:"Plan de partida", s:"En la pantalla de carga, 3 claves para esa partida"},
+  {k:"info_jugadores", n:"Revisar a los jugadores", s:"Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)"},
 ];
 const RANGES2 = [
   {k:"accept_delay_seconds", n:"Espera al aceptar", s:"Segundos antes de aceptar", min:0, max:8, step:.5, f:v=>v+" s"},
@@ -1453,7 +1476,7 @@ function renderLive(st){
 
   $("#simBtn").disabled = !st.connected || st.sim_running;
   $("#simBar").style.display = st.sim_running ? "none" : "flex";
-  renderLastGame(st, ph); renderLiveHelp(st, ph); renderPlan(st, ph); renderDuo(st, ph);
+  renderLastGame(st, ph); renderLiveHelp(st, ph); renderPlan(st, ph); renderDuo(st, ph); renderPlayers(v, ph);
   if(st.sim_running) showSimRun(st.sim_status || {step:0,title:"Preparando la simulación",text:"Buscando una partida de prueba..."});
   else $("#simRun").style.display = "none";
 }
@@ -1493,6 +1516,25 @@ function renderPlan(st, ph){
   $("#plan").classList.toggle("on", show); if(!show) return;
   $("#planTitle").textContent = Lx("Plan de partida","Game plan") + " · " + champName(p.champ) + (p.vs ? " " + Lx("contra","vs") + " " + champName(p.vs) : "");
   setHTML($("#planBody"), `<div class="pkeys">${p.keys.map(k=>`<div class="pkey"><small>${k.t}</small>${k.id?`<img src="${champIcon(k.id)}" alt="">`:""}${k.v}</div>`).join("")}</div>`);
+}
+function renderPlayers(v, ph){
+  const list = ["ChampSelect","GameStart","InProgress","Reconnect"].includes(ph) && S.cfg?.info_jugadores !== false ? (v?.players || []) : [];
+  $("#pls").classList.toggle("on", list.length > 0); if(!list.length) return;
+  const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+  const row = p => {
+    // En tu equipo, verde = bueno para ti; en los rivales se invierte (un rival fuerte es un peligro)
+    const good = g => (p.ally ? g : -g) > 0 ? "up" : (p.ally ? g : -g) < 0 ? "down" : "";
+    if(p.loading) return `<div class="prow">${p.champ?`<img src="${champIcon(p.champ)}" alt="">`:""}<div class="pm"><b>${esc(p.name)}</b><small>${Lx("Revisando…","Checking…")}</small></div></div>`;
+    const r = p.rank ? `${tierName(p.rank.tier)}${p.rank.div?" "+p.rank.div:""} · ${p.rank.lp} LP` : Lx("Sin rango","Unranked");
+    const rec = p.recent ? `${p.recent.wins}/${p.recent.games} ${Lx("ganadas","won")} · KDA ${p.recent.kda}` : "";
+    const verd = p.verdict ? `<span class="pverd ${good(p.verdict)}">${p.ally ? (p.verdict>0?Lx("Bueno","Strong"):Lx("Flojo","Weak")) : (p.verdict>0?Lx("Peligroso","Dangerous"):Lx("Flojo","Weak"))}</span>` : "";
+    const flags = (p.flags||[]).map(f=>`<span class="${good(f.g)}">${esc(f.t)}</span>`).join("");
+    return `<div class="prow ${good(p.verdict)}">${p.champ?`<img src="${champIcon(p.champ)}" alt="">`:""}<div class="pm">
+      <b title="${esc(p.name)}">${esc(p.name)}${p.champ?` · ${champName(p.champ)}`:""}</b><small>${[r, rec].filter(Boolean).join(" · ")}</small>
+      ${flags?`<div class="pflags">${flags}</div>`:""}${p.met?`<div class="pmet">🔁 ${esc(p.met.text)}</div>`:""}</div>${verd}</div>`; };
+  const al = list.filter(p=>p.ally), en = list.filter(p=>!p.ally);
+  setHTML($("#plA"), al.map(row).join("") || `<div class="pempty">${Lx("Sin datos de tus aliados.","No data on your allies.")}</div>`);
+  setHTML($("#plE"), en.map(row).join("") || `<div class="pempty">${Lx("Los rivales se ven en la pantalla de carga.","Enemies show up on the loading screen.")}</div>`);
 }
 function renderDuo(st, ph){
   const d = st.lobby_duo, box = $("#duoNote");
@@ -1967,7 +2009,7 @@ $("#updBtn").onclick = async () => {
 /* ---------- guia: como disfrutar mejor la app ---------- */
 const WIZ = {step:0, open:false, list:[]};
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 5 5 9-10"/></svg>';
-const GUIDE_VERSION = 2;   // sube cuando la guia tiene pasos nuevos: a quien ya la vio se le ensenan solo las novedades
+const GUIDE_VERSION = 3;   // sube cuando la guia tiene pasos nuevos: a quien ya la vio se le ensenan solo las novedades
 const WFULL = ["hola","mains","first","auto","ayuda","celular","mapa","fin"];
 const WNEWS = ["nuevo","ayuda","celular","mapa","fin"];
 function openGuide(news){ WIZ.list = news ? WNEWS : WFULL; WIZ.step = 0; WIZ.open = true; $("#wiz").classList.add("on"); renderWizard(); }
@@ -2016,7 +2058,8 @@ function wizStep(key){
   if(key==="nuevo") return `<h2 class="goldtxt">${Lx("Novedades","What's new")}</h2>
     <p class="lead">${Lx("LoL Buddy aprendió cosas nuevas desde la última vez que viste esta guía. Te las enseño en unos pasos y las activas o apagas a tu gusto.",
       "LoL Buddy learned new things since you last saw this guide. Here they are in a few steps; turn each one on or off as you like.")}</p>
-    ${li([[Lx("Controla LoL Buddy desde el celular:","Control LoL Buddy from your phone:"), Lx("avisos aunque esté bloqueado y eliges baneo y campeón con un toque.","notifications even when locked, and pick your ban and champion with a tap.")],
+    ${li([[Lx("Nuevo: revisa a los jugadores:","New: check the players:"), Lx("rango, racha y si ya jugaste con o contra cada uno (en En vivo).","rank, streak and whether you've played with or against each one (in Live).")],
+      [Lx("Controla LoL Buddy desde el celular:","Control LoL Buddy from your phone:"), Lx("avisos aunque esté bloqueado y eliges baneo y campeón con un toque.","notifications even when locked, and pick your ban and champion with a tap.")],
       [Lx("Dúo:","Duo:"), Lx("elijo pensando en el campeón de tu amigo.","I pick with your friend's champion in mind.")],
       [Lx("Rivales difíciles:","Hard opponents:"), Lx("baneo y elijo contra quien más pierdes tú.","I ban and pick against who you lose to most.")],
       [Lx("Plan de partida y temporizadores de jungla","Game plan and jungle timers"), Lx("en la partida.","in game.")],
@@ -2050,7 +2093,7 @@ function wizStep(key){
       <p class="lead">${Lx("Además de elegir por ti, aprendo de tus partidas y te doy información útil. Todo viene encendido; apaga lo que no quieras.",
         "Besides picking for you, I learn from your games and give you useful information. Everything starts on; turn off what you don't want.")}</p>
       <div class="wsec">${Lx("Al elegir","When picking")}</div>${g(["historial_propio","rivales_dificiles","duo","composicion_equipo","sinergia","aviso_matchup"])}
-      <div class="wsec">${Lx("En la partida","In game")}</div>${g(["plan_partida","ayuda_partida","temporizadores"])}
+      <div class="wsec">${Lx("En la partida","In game")}</div>${g(["plan_partida","info_jugadores","ayuda_partida","temporizadores"])}
       <div class="wsec">${Lx("Después","After")}</div>${g(["resumen_partida","aviso_descanso","notificaciones"])}`;
   }
   if(key==="celular") return `<h2 class="goldtxt">${Lx("Desde el celular","From your phone")}<span class="wnew">${Lx("Nuevo","New")}</span></h2>

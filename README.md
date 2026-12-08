@@ -31,6 +31,7 @@ Asistente para la selección de campeón de **League of Legends**. Lo dejas abie
 - **Objetivo de LP**: marca una meta (por ejemplo, Esmeralda IV) y ve tu progreso y cuántas partidas te faltan a tu ritmo.
 - **Temporizadores de jungla** (en partida, solo información): apunta cuándo cae el dragón, el barón o el heraldo y te avisa 1 minuto antes de que reaparezcan.
 - **Plan de partida** en la pantalla de carga: cómo ganas con tu campeón contra el suyo, cuándo eres más fuerte y a qué enemigo vigilar.
+- **Revisar a los jugadores**: en la selección de campeón, tus aliados; en la pantalla de carga, los 10. De cada uno ves su rango, cómo le va en sus últimas partidas (rachas, KDA, si juega mucho ese campeón o va fuera de su línea) y si **ya jugaste con o contra esa persona**: cuántas veces, si ganaron y si jugó bien o mal. Los enemigos no se revisan durante la selección (sus nombres están ocultos).
 - **Perfiles**: guarda tus mains y ajustes con un nombre ("SoloQ en serio", "ARAM"...) y cambia entre ellos con un clic.
 - **Notificación de Windows** cuando se encuentra partida.
 - **Controlar desde el celular**: actívalo en Ajustes y escanea el QR. Te llega un aviso al celular (aunque esté bloqueado) cuando se encuentra partida, con tu línea, y eliges tu baneo y tu campeón entre las 3 opciones desde ahí, estés donde estés. Gratis y sin crear cuentas: usa un túnel de Cloudflare (la app descarga el conector oficial la primera vez) y notificaciones push estándar. Funciona en Android (Chrome) y en iPhone con iOS 16.4+ (agregándola a la pantalla de inicio). Solo tu celular, con la clave secreta del QR, puede ver la selección y elegir; nada más de la app se puede tocar desde fuera.
@@ -89,6 +90,7 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `rivales_dificiles` | `true` = usar tu historial para banear y elegir contra los rivales con los que más pierdes |
 | `temporizadores` | `true` = en partida, avisar 1 minuto antes de que reaparezcan el dragón y el barón |
 | `plan_partida` | `true` = 3 claves para la partida en la pantalla de carga |
+| `info_jugadores` | `true` = revisar a los jugadores de tu partida (rango, racha y si ya jugaste con o contra ellos) |
 | `meta_lp` | Tu objetivo de LP (se pone desde *Estadísticas*) |
 | `perfiles` / `perfil` | Tus perfiles guardados y el activo (se manejan desde *Ajustes*) |
 | `runas_propias` | Tus runas guardadas por campeón (se guardan desde *En vivo*; tienen prioridad sobre op.gg) |
@@ -128,7 +130,7 @@ compilar.bat               # genera LoL Buddy.exe (necesita: pip install pyinsta
 | `compilar.bat` | Compila `LoL Buddy.exe` |
 | `config.json` | Tus mains y ajustes |
 | `progreso.json` | Tu LP tras cada clasificatoria (se crea solo; no se sube a GitHub) |
-| `rivales.json` | Tu rival de línea en cada partida de tu historial (se crea solo; no se sube a GitHub) |
+| `rivales.json` | Tu rival de línea y los demás jugadores de cada partida de tu historial (se crea solo; no se sube a GitHub) |
 | `movil.json` | Clave secreta y celulares vinculados (se crea solo; no se sube a GitHub). `cloudflared` se descarga junto a él |
 | `icono.ico` | Icono |
 

@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.13.1"
+VERSION = "1.14.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
     "movil": False, "movil_segundos": 25,
-    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True,
+    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True, "info_jugadores": True,
     "meta_lp": None, "perfiles": {}, "perfil": "", "guia_version": 1,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
@@ -70,7 +70,7 @@ EDITABLE = {
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
     "movil": bool, "movil_segundos": float,
-    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "guia_version": int,
+    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "info_jugadores": bool, "guia_version": int,
 }
 # Lo que guarda un perfil (mains, first picks, evitar, flash y los ajustes de la pestana Ajustes)
 PROFILE_KEYS = ["mains", "first_pick", "evitar", "flash_tecla"] + [

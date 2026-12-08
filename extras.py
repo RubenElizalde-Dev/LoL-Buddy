@@ -292,7 +292,8 @@ class Rivals:
 
     def update(self, lcu, history, puuid, limit=12):
         """Lee el detalle de hasta `limit` partidas nuevas de la Grieta. Devuelve cuantas leyo."""
-        todo = [g for g in history if g["queue"] in RIFT_QUEUES and str(g["id"]) not in self.data][:limit]
+        # Las partidas guardadas sin jugadores ("pl", de versiones viejas) se vuelven a leer
+        todo = [g for g in history if g["queue"] in RIFT_QUEUES and "pl" not in self.data.get(str(g["id"]), {})][:limit]
         for g in todo:
             try:
                 d = lcu.get(f"/lol-match-history/v1/games/{g['id']}") or {}
@@ -302,8 +303,9 @@ class Rivals:
             pid = next((i.get("participantId") for i in d.get("participantIdentities") or []
                         if (i.get("player") or {}).get("puuid") == puuid), None)
             me = next((x for x in parts if x.get("participantId") == pid), None)
-            rec = {"champ": g["champ"], "win": g["win"], "when": g["when"], "lane": g.get("lane"), "vs": None, "en": []}
+            rec = {"champ": g["champ"], "win": g["win"], "when": g["when"], "lane": g.get("lane"), "vs": None, "en": [], "pl": []}
             if me:
+                rec["pl"] = game_players(d, parts, me, puuid)
                 enemies = [x for x in parts if x.get("teamId") != me.get("teamId")]
                 rec["en"] = [x.get("championId") for x in enemies]
                 lane = game_lane(me)
@@ -335,6 +337,133 @@ class Rivals:
         """Rivales contra los que mas pierdes: [(rival, victorias, partidas)], el peor primero."""
         rows = [(c, w, g) for c, (w, g) in self.record(lane).items() if g >= min_games and w / g <= max_wr]
         return sorted(rows, key=lambda r: (r[1] / r[2], -r[2]))
+
+
+def game_players(d, parts, me, my_puuid):
+    """Los otros 9 jugadores de una partida: quien era, con que campeon y como le fue."""
+    who = {i.get("participantId"): i.get("player") or {} for i in d.get("participantIdentities") or []}
+    team_dmg = {}
+    for x in parts:
+        team_dmg[x.get("teamId")] = team_dmg.get(x.get("teamId"), 0) + ((x.get("stats") or {}).get("totalDamageDealtToChampions") or 0)
+    out = []
+    for x in parts:
+        pl = who.get(x.get("participantId")) or {}
+        if not pl.get("puuid") or pl.get("puuid") == my_puuid:
+            continue
+        st = x.get("stats") or {}
+        name = pl.get("gameName") or pl.get("summonerName") or ""
+        out.append({"p": pl["puuid"], "n": f"{name}#{pl['tagLine']}" if name and pl.get("tagLine") else name,
+                    "c": x.get("championId"), "al": x.get("teamId") == me.get("teamId"),
+                    "k": st.get("kills", 0), "d": st.get("deaths", 0), "a": st.get("assists", 0),
+                    "ds": round((st.get("totalDamageDealtToChampions") or 0) / max(1, team_dmg.get(x.get("teamId"), 0)), 2)})
+    return out
+
+
+def met_before(rivals, puuid):
+    """Tus partidas anteriores con o contra ese jugador (de la mas nueva a la mas vieja)."""
+    out = []
+    with rivals.lock:
+        for r in rivals.data.values():
+            x = next((x for x in r.get("pl") or [] if x.get("p") == puuid), None)
+            if x:
+                out.append(dict(x, win=r["win"], when=r["when"], mine=r["champ"]))
+    return sorted(out, key=lambda x: -x["when"])
+
+
+def scout_games(raw, puuid):
+    """Partidas recientes de otro jugador (el cliente da solo sus propios datos en cada una)."""
+    out = []
+    for g in (raw.get("games") or {}).get("games") or []:
+        parts = g.get("participants") or []
+        if not parts or (g.get("gameDuration") or 0) < 300:
+            continue
+        me = parts[0]
+        st = me.get("stats") or {}
+        out.append({"c": me.get("championId"), "win": bool(st.get("win")), "q": g.get("queueId"),
+                    "k": st.get("kills", 0), "d": st.get("deaths", 0), "a": st.get("assists", 0),
+                    "lane": game_lane(me), "when": (g.get("gameCreation") or 0) / 1000})
+    return sorted(out, key=lambda x: -x["when"])
+
+
+def player_card(bot, info, champ, ally, lane=None, queue=None, rivals=None):
+    """Lo que conviene saber de un jugador de tu partida.
+    info: {puuid, name, ranked (queueMap), games (scout_games)} ya descargado."""
+    name = bot.name
+    flags = []      # (1 bueno / -1 malo / 0 dato, texto)
+    rk = (info.get("ranked") or {})
+    order = ["RANKED_FLEX_SR", "RANKED_SOLO_5x5"] if queue == 440 else ["RANKED_SOLO_5x5", "RANKED_FLEX_SR"]
+    q = next((rk[k] for k in order if (rk.get(k) or {}).get("tier") in TIERS), None)
+    rank = None
+    if q:   # el cliente no da las derrotas de otros jugadores: solo rango y LP
+        rank = {"tier": q["tier"], "div": q.get("division") if q["tier"] not in TIERS[7:] else None,
+                "lp": q.get("leaguePoints", 0)}
+    games = [g for g in info.get("games") or [] if g["q"] in RIFT_QUEUES] or info.get("games") or []
+    rec = None
+    if games:
+        n = len(games); wins = sum(g["win"] for g in games)
+        streak = 1
+        while streak < n and games[streak]["win"] == games[0]["win"]:
+            streak += 1
+        k = avg(kda(g["k"], g["d"], g["a"]) for g in games)
+        rec = {"games": n, "wins": wins, "kda": round(k, 1), "streak": streak if streak >= 2 else 0, "streak_win": games[0]["win"]}
+        if streak >= 3:
+            flags.append((1, T(f"{streak} victorias seguidas", f"{streak} wins in a row")) if games[0]["win"] else
+                         (-1, T(f"{streak} derrotas seguidas (puede estar en tilt)", f"{streak} losses in a row (may be tilted)")))
+        if n >= 8 and wins / n >= 0.65:
+            flags.append((1, T(f"ganó {wins} de sus últimas {n}", f"won {wins} of their last {n}")))
+        elif n >= 8 and wins / n <= 0.35:
+            flags.append((-1, T(f"perdió {n - wins} de sus últimas {n}", f"lost {n - wins} of their last {n}")))
+        if n >= 5 and k >= 4:
+            flags.append((1, T(f"KDA de {k:.1f} en sus últimas partidas", f"{k:.1f} KDA lately")))
+        elif n >= 5 and k < 1.8:
+            flags.append((-1, T(f"KDA de {k:.1f} en sus últimas partidas", f"{k:.1f} KDA lately")))
+        if champ:
+            cg = [g for g in games if g["c"] == champ]
+            if len(cg) >= 4:
+                cw = sum(g["win"] for g in cg)
+                if cw / len(cg) >= 0.55:
+                    flags.append((1, T(f"juega mucho {name(champ)}: {cw} de {len(cg)} ganadas", f"plays a lot of {name(champ)}: won {cw} of {len(cg)}")))
+                elif cw / len(cg) <= 0.35:
+                    flags.append((-1, T(f"pierde mucho con {name(champ)}: {cw} de {len(cg)}", f"loses a lot on {name(champ)}: {cw} of {len(cg)}")))
+                else:
+                    flags.append((0, T(f"{len(cg)} partidas recientes con {name(champ)}", f"{len(cg)} recent games on {name(champ)}")))
+            elif n >= 10 and not cg:
+                flags.append((0, T(f"no ha jugado {name(champ)} en sus últimas {n} partidas", f"hasn't played {name(champ)} in their last {n} games")))
+        lanes = [g["lane"] for g in games if g["lane"]]
+        if lane and len(lanes) >= 6:
+            top = max(set(lanes), key=lanes.count)
+            if top != lane and lanes.count(top) / len(lanes) >= 0.6 and lanes.count(lane) <= 1:
+                flags.append((-1, T(f"fuera de su línea (suele ir {LANE_ES.get(top, top)})", f"off-role (usually plays {top.title()})")))
+    met = None
+    past = met_before(rivals, info["puuid"]) if rivals else []
+    if past:
+        withme = [x for x in past if x["al"]]
+        vs = [x for x in past if not x["al"]]
+        kk = avg(kda(x["k"], x["d"], x["a"]) for x in past)
+        ds = avg(x.get("ds") or 0 for x in past)
+        score = 1 if kk >= 3.5 or ds >= 0.28 else -1 if kk < 1.8 else 0
+        met = {"with": len(withme), "with_wins": sum(x["win"] for x in withme),
+               "vs": len(vs), "vs_wins": sum(x["win"] for x in vs), "kda": round(kk, 1),
+               "rating": score,
+               "last": {"when": past[0]["when"], "c": past[0]["c"], "k": past[0]["k"], "d": past[0]["d"],
+                        "a": past[0]["a"], "al": past[0]["al"], "win": past[0]["win"]}}
+        parts = []
+        if withme:
+            parts.append(T(f"jugaron juntos {len(withme)} {'vez' if len(withme) == 1 else 'veces'} (ganaron {met['with_wins']})",
+                           f"played together {len(withme)}x (won {met['with_wins']})"))
+        if vs:
+            parts.append(T(f"en contra {len(vs)} {'vez' if len(vs) == 1 else 'veces'} (ganaste {met['vs_wins']})",
+                           f"you faced them {len(vs)}x (you won {met['vs_wins']})"))
+        how = {1: T("jugó bien", "played well"), -1: T("jugó mal", "played badly"), 0: T("jugó normal", "played average")}[met["rating"]]
+        met["text"] = T("Ya coincidieron: ", "You've met: ") + ", ".join(parts) + f"; {how} (KDA {kk:.1f})."
+    score = sum(f[0] for f in flags) + (met["rating"] if met else 0)
+    return {"puuid": info["puuid"], "name": info.get("name") or "?", "champ": champ or 0, "ally": ally,
+            "lane": lane, "rank": rank, "recent": rec, "met": met,
+            "flags": [{"g": g, "t": t} for g, t in flags],
+            "verdict": 1 if score >= 2 else -1 if score <= -2 else 0}
+
+
+LANE_ES = {"TOP": "Top", "JUNGLE": "Jungla", "MID": "Mid", "ADC": "ADC", "SUPPORT": "Support"}
 
 
 def slot_name(h):

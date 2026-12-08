@@ -325,6 +325,13 @@ class AutoChampSelect:
         self.game_plan = None         # 3 claves para la partida (se muestra en la pantalla de carga)
         self.plan_for = None
         self.live = X.LiveGame(self, log)
+        # Jugadores de tu partida: rango, racha y si ya jugaste con o contra ellos
+        self.scout = {}               # puuid -> {puuid, name, ranked, games, at}
+        self.scout_q = []
+        self.scout_busy = False
+        self.scout_logged = set()     # (partida, puuid) ya escritos en la actividad
+        self.scout_next = 0
+        self.scout_entries = None     # (gameId, jugadores, cola) de la partida en curso
         LANG["code"] = cfg.get("idioma", "es")
         self.reset()
 
@@ -346,6 +353,7 @@ class AutoChampSelect:
         self.last_reason = None
         self.phase_end = None         # cuando se acaba tu turno segun el reloj del cliente
         self.offer_state = None       # 3 opciones que se le dan al usuario (ban o pick) y su cuenta atras
+        self.queue_id = None
         self.mode = None              # modo de juego de esta seleccion (CLASSIC, ARAM, CHERRY = Arena...)
         self.aram_next = 0            # ARAM: cuando volver a mirar el banco
         self.aram_failed = set()      # ARAM: campeones del banco que el cliente no dejo tomar
@@ -466,7 +474,7 @@ class AutoChampSelect:
             else:
                 self.history_dirty = False
                 self.lp_pending = None
-            if self.cfg.get("rivales_dificiles", True) and not self.rivals_busy:
+            if (self.cfg.get("rivales_dificiles", True) or self.cfg.get("info_jugadores", True)) and not self.rivals_busy:
                 self.rivals_busy = True
                 threading.Thread(target=self.fill_rivals, args=(puuid,), daemon=True).start()
             if first and stats:
@@ -537,6 +545,90 @@ class AutoChampSelect:
                 return (p.get("championId") or p.get("championPickIntent") or 0,
                         LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper()), m["name"])
         return None
+
+    # ---- jugadores de tu partida
+    def scout_worker(self):
+        try:
+            while self.scout_q:
+                info = self.scout_q.pop(0)
+                pu = info["puuid"]
+                try:
+                    if not info.get("name"):
+                        sm = self.lcu.get(f"/lol-summoner/v2/summoners/puuid/{pu}") or {}
+                        info["name"] = (f"{sm['gameName']}#{sm.get('tagLine', '')}".rstrip("#")
+                                        if sm.get("gameName") else sm.get("displayName"))
+                    info["ranked"] = (self.lcu.get(f"/lol-ranked/v1/ranked-stats/{pu}") or {}).get("queueMap") or {}
+                    raw = self.lcu.get(f"/lol-match-history/v1/products/lol/{pu}/matches?begIndex=0&endIndex=19") or {}
+                    info["games"] = X.scout_games(raw, pu)
+                except Exception:
+                    info.setdefault("games", [])
+                info["at"] = time.time()
+                self.scout[pu] = info
+        finally:
+            self.scout_busy = False
+
+    def players_view(self, key, ents, queue=None):
+        """Tarjetas de los jugadores (se descargan de fondo; las que faltan salen como 'cargando')."""
+        now = time.time()
+        queued = {i["puuid"] for i in self.scout_q}
+        for e in ents:
+            have = self.scout.get(e["puuid"])
+            if (not have or now - have["at"] > 900) and e["puuid"] not in queued:
+                self.scout_q.append({"puuid": e["puuid"], "name": e.get("name")})
+        if self.scout_q and not self.scout_busy:
+            self.scout_busy = True
+            threading.Thread(target=self.scout_worker, daemon=True).start()
+        out = []
+        for e in ents:
+            info = self.scout.get(e["puuid"])
+            if not info:
+                out.append({"puuid": e["puuid"], "name": e.get("name") or "…", "champ": e["champ"],
+                            "ally": e["ally"], "lane": e.get("lane"), "loading": True})
+                continue
+            if e.get("name") and not info.get("name"):
+                info["name"] = e["name"]
+            try:
+                card = X.player_card(self, info, e["champ"], e["ally"], e.get("lane"), queue, self.rivals)
+            except Exception as ex:
+                log(f"No pude revisar a un jugador: {ex}")
+                continue
+            out.append(card)
+            lk = (key, e["puuid"])
+            if lk not in self.scout_logged and (card["met"] or card["verdict"]) and e["champ"]:
+                self.scout_logged.add(lk)
+                who = (T("Aliado", "Ally") if e["ally"] else T("Rival", "Enemy")) + f" {card['name']} ({self.name(e['champ'])})"
+                bits = [f["t"] for f in card["flags"] if f["g"]][:2]
+                if card["met"]:
+                    bits.insert(0, card["met"]["text"].rstrip("."))
+                if bits:
+                    log(f"{who}: " + "; ".join(bits) + ".")
+        if len(self.scout_logged) > 300:
+            self.scout_logged = set(list(self.scout_logged)[-100:])
+        return out
+
+    def scout_in_game(self):
+        """En la pantalla de carga y en partida: tus aliados y tambien los enemigos."""
+        if not self.cfg.get("info_jugadores", True):
+            return
+        if time.time() >= self.scout_next:
+            self.scout_next = time.time() + 5
+            gd = (self.lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}
+            gid, q = gd.get("gameId"), gd.get("queue") or {}
+            if not gid or q.get("gameMode") == "CHERRY":
+                self.scout_entries = None
+                return
+            me = (self.lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+            t1, t2 = gd.get("teamOne") or [], gd.get("teamTwo") or []
+            mine, theirs = (t1, t2) if any(p.get("puuid") == me for p in t1) else (t2, t1)
+            ent = lambda p, ally: {"puuid": p["puuid"], "ally": ally, "champ": p.get("championId") or 0,
+                                   "lane": LCU_TO_OPGG.get((p.get("selectedPosition") or "").upper()),
+                                   "name": None}   # se lee su Riot ID (nombre#tag)
+            ents = [ent(p, True) for p in mine if p.get("puuid") and p["puuid"] != me] + \
+                   [ent(p, False) for p in theirs if p.get("puuid")]
+            self.scout_entries = (gid, ents, q.get("id"))
+        if self.scout_entries:
+            gid, ents, qid = self.scout_entries
+            self.view["players"] = self.players_view(("game", gid), ents, qid)
 
     def make_plan(self, cid, opgg_pos, vs, enemies):
         try:
@@ -940,6 +1032,10 @@ class AutoChampSelect:
                     self.from_game()
                 except Exception as e:
                     log(f"No pude leer la partida en curso: {e}")
+                try:
+                    self.scout_in_game()
+                except Exception:
+                    pass
                 key = (view.get("pick"), view.get("vs"))
                 if key[0] and key != self.plan_for and self.cfg.get("plan_partida", True) and self.mode != "CHERRY" \
                         and view.get("mode") not in ("ARAM", "KIWI", "CHERRY"):
@@ -1013,6 +1109,7 @@ class AutoChampSelect:
             try:
                 gd = (self.lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}
                 self.mode = (gd.get("queue") or {}).get("gameMode") or ""
+                self.queue_id = (gd.get("queue") or {}).get("id")
             except Exception:
                 self.mode = ""
             if s.get("benchEnabled") and self.mode not in ("ARAM", "KIWI"):
@@ -1085,6 +1182,14 @@ class AutoChampSelect:
                 ally_lanes[lane] = c
         duo = self.duo_in_select(s, cell)
         self.view["duo"] = {"champ": duo[0], "lane": duo[1], "name": duo[2]} if duo else None
+        if self.cfg.get("info_jugadores", True) and self.mode != "CHERRY":
+            # Solo tus aliados: los nombres de los enemigos no se ven hasta la pantalla de carga
+            ents = [{"puuid": p.get("puuid"), "ally": True,
+                     "champ": p.get("championId") or p.get("championPickIntent") or 0,
+                     "lane": LCU_TO_OPGG.get((p.get("assignedPosition") or "").upper()),
+                     "name": f"{p['gameName']}#{p.get('tagLine', '')}".rstrip("#") if p.get("gameName") else None}
+                    for p in s["myTeam"] if p["cellId"] != cell and p.get("puuid")]
+            self.view["players"] = self.players_view(("cs", s.get("gameId")), ents, self.queue_id)
         ctx = dict(pos=pos, opgg_pos=opgg_pos, banned=banned, taken=taken, duo=duo,
                    ally_intent=ally_intent, enemies=enemies, allies=allies, ally_lanes=ally_lanes)
         self.prefetch_counters(enemies)

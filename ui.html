@@ -333,7 +333,7 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 
 /* ---------- ajustes ---------- */
 .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.phonecard{grid-column:1/-1}
+.phonecard,.litecard{grid-column:1/-1}
 .phwrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;margin-top:6px}
 .phqr{background:#fff;border-radius:12px;padding:6px;line-height:0;flex:none}
 .phqr svg{width:210px;height:210px}
@@ -932,19 +932,19 @@ main{container:main / inline-size;min-width:0}
           <button class="sw" id="liteSw"></button></div>
         <ul id="liteList"></ul></div>
       <div class="card pad phonecard" id="phoneCard"><h3 id="phoneTitle"></h3><div id="phoneBox"></div></div>
-      <div class="card pad"><h3>Perfiles</h3><div id="profBox"></div></div>
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
-      <div class="card pad"><h3>Decisiones</h3>
-        <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>Si la linea no tiene campeones en la pestana First pick</small></div>
-          <select id="firstPick"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>
-        <div id="sliders1"></div></div>
       <div class="card pad"><h3>Recomendaciones</h3>
         <div class="opt"><div><b>Idioma / Language</b><small>Español o English</small></div>
           <select id="lang"><option value="es">Español</option><option value="en">English</option></select></div>
         <div id="toggles2"></div>
         <div class="opt" id="savedRunesBox" style="display:none"><div><b>Tus runas guardadas</b><small>Se usan siempre con ese campeón. Pulsa uno para olvidarlas.</small>
           <div class="savedr" id="savedRunes"></div></div></div></div>
+      <div class="card pad"><h3>Decisiones</h3>
+        <div class="opt"><div><b>Si aun no se sabe tu rival</b><small>Si la linea no tiene campeones en la pestana First pick</small></div>
+          <select id="firstPick"><option value="main">Mi main</option><option value="safe">Pick seguro</option></select></div>
+        <div id="sliders1"></div></div>
       <div class="card pad"><h3>Tiempos</h3><div id="sliders2"></div></div>
+      <div class="card pad"><h3>Perfiles</h3><div id="profBox"></div></div>
       <div class="card pad"><h3>Flash por linea</h3><div id="flashKeys"></div></div>
       <div class="card pad"><h3>Estadisticas</h3>
         <div class="opt"><div><b>Rango de las estadisticas</b><small>De que jugadores se sacan los win rates (op.gg)</small></div>

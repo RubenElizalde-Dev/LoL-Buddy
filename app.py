@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.14.1"
+VERSION = "1.15.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
     "movil": False, "movil_segundos": 25,
-    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True, "info_jugadores": True, "cerrar_en_partida": True,
+    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True, "info_jugadores": True, "cerrar_en_partida": True, "modo_ligero": False,
     "meta_lp": None, "perfiles": {}, "perfil": "", "guia_version": 1,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
@@ -70,8 +70,28 @@ EDITABLE = {
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
     "movil": bool, "movil_segundos": float,
-    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "info_jugadores": bool, "cerrar_en_partida": bool, "guia_version": int,
+    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "info_jugadores": bool, "cerrar_en_partida": bool, "modo_ligero": bool, "guia_version": int,
 }
+# Modo ligero: para PCs justas. Apaga lo que lee mucho del cliente o de internet y lo que trabaja
+# durante la partida; aceptar, banear, elegir, runas, hechizos y objetos siguen igual.
+# Tus ajustes no se borran: al quitar el modo ligero vuelven a como los tenias.
+LITE_OFF = ("info_jugadores", "rivales_dificiles", "ayuda_partida", "temporizadores", "plan_partida",
+            "duo", "sinergia", "aviso_matchup")
+LITE_ON = ("cerrar_en_partida",)
+
+
+class Config(dict):
+    """La configuracion, pero con el modo ligero aplicado al leerla (en disco se guarda tal cual)."""
+    def _lite(self, k):
+        return (k in LITE_OFF or k in LITE_ON) and dict.get(self, "modo_ligero")
+
+    def get(self, k, default=None):
+        return (k in LITE_ON) if self._lite(k) else dict.get(self, k, default)
+
+    def __getitem__(self, k):
+        return (k in LITE_ON) if self._lite(k) else dict.__getitem__(self, k)
+
+
 # Lo que guarda un perfil (mains, first picks, evitar, flash y los ajustes de la pestana Ajustes)
 PROFILE_KEYS = ["mains", "first_pick", "evitar", "flash_tecla"] + [
     k for k in EDITABLE if k not in ("tutorial_visto", "guia_version", "idioma", "movil", "movil_segundos")]
@@ -83,7 +103,7 @@ class App:
         if not os.path.exists(L.CONFIG_PATH):
             write_config(DEFAULT_CONFIG)
         with open(L.CONFIG_PATH, encoding="utf-8") as f:
-            self.cfg = {**DEFAULT_CONFIG, **json.load(f)}
+            self.cfg = Config({**DEFAULT_CONFIG, **json.load(f)})
         self.running = self.cfg.get("activo", True)
         L.LANG["code"] = "en" if self.cfg.get("idioma") == "en" else "es"
         self.lcu = None
@@ -202,7 +222,8 @@ class App:
                 L.log(f"Error: {e}")
             # En la seleccion se mira el cliente 3 veces por segundo: un cambio de linea u orden
             # en el ultimo segundo se detecta a tiempo.
-            time.sleep(0.3 if self.phase == "ChampSelect" else 1)
+            time.sleep(0.3 if self.phase == "ChampSelect" else
+                       2 if self.cfg.get("modo_ligero") and self.phase != "ReadyCheck" else 1)
 
     def client_alive(self):
         try:

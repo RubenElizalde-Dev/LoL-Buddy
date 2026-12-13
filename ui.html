@@ -344,6 +344,13 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 .phstat i.ok{background:var(--green);box-shadow:0 0 6px var(--green)}.phstat i.bad{background:var(--red)}
 .phbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .phnote{font-size:12px;color:var(--muted);margin-top:8px}
+body.lite *,body.lite *::before,body.lite *::after{animation:none!important;transition:none!important}
+body.lite .card{box-shadow:none}
+body.lite .power button svg{filter:none}
+.opt.dis{opacity:.45} .opt.dis .sw{cursor:not-allowed}
+.litecard{border-color:rgba(200,170,110,.4)!important}
+.litecard ul{margin:10px 0 0 18px;font-size:12px;color:var(--muted);line-height:1.6}
+.litecard ul b{color:var(--text);font-weight:600}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .opt:last-child{border-bottom:0}
 .opt b{font-size:14px;font-weight:500;display:block}
@@ -920,6 +927,10 @@ main{container:main / inline-size;min-width:0}
           <button class="btn" id="resetYes">Sí, restablecer</button><button class="btn ghost" id="resetNo">Cancelar</button></div>
       </div></div>
     <div class="sgrid">
+      <div class="card pad litecard"><h3>Modo ligero</h3>
+        <div class="opt" style="border:0;padding-bottom:4px"><div><b>Modo ligero</b><small>Para PCs justas: quita funciones para que LoL Buddy gaste lo mínimo, pero sigue aceptando, baneando, eligiendo y poniendo runas, hechizos y objetos.</small></div>
+          <button class="sw" id="liteSw"></button></div>
+        <ul id="liteList"></ul></div>
       <div class="card pad phonecard" id="phoneCard"><h3 id="phoneTitle"></h3><div id="phoneBox"></div></div>
       <div class="card pad"><h3>Perfiles</h3><div id="profBox"></div></div>
       <div class="card pad"><h3>Automatizacion</h3><div id="toggles"></div></div>
@@ -991,7 +1002,7 @@ const I18N = (() => {
     "Orden de habilidades":"Skill order","Aparece al elegir campeon: que habilidad subir en cada nivel.":"Shows up when you pick: which ability to level each level.",
     "Objetos (set en la tienda del juego)":"Items (set in the in-game shop)",
     "Se ponen al elegir campeon y se ajustan al equipo enemigo.":"Set when you pick and adjusted to the enemy team.",
-    "Equipos":"Teams","Cerrar la ventana en partida":"Close the window in game","Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando":"When the game starts I close this window so the game gets more memory (about 450 MB) and reopen it when it ends. LoL Buddy keeps working","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
+    "Equipos":"Teams","Modo ligero":"Lite mode","Para PCs justas: quita funciones para que LoL Buddy gaste lo mínimo, pero sigue aceptando, baneando, eligiendo y poniendo runas, hechizos y objetos.":"For low-end PCs: turns features off so LoL Buddy uses as little as possible, but it still accepts, bans, picks and sets runes, spells and items.","Cerrar la ventana en partida":"Close the window in game","Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando":"When the game starts I close this window so the game gets more memory (about 450 MB) and reopen it when it ends. LoL Buddy keeps working","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
     "Tus mains":"Your mains","Añadir":"Add","Maximiza primero":"Max first","Bloqueado":"Locked","Pre-seleccion":"Hovered",
     "Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).":
       "Up to 5 per lane, in order of preference. Hover a main to remove it or to mark opponents you don't want to play it against (⛔ Avoid).",
@@ -1879,7 +1890,18 @@ async function saveCfg(changes){
   const r = await api("/api/config", changes); if(r.config){ S.cfg = r.config; renderMains(); renderWizard(); }
 }
 function renderSettings(){
-  const tog = t=>`<div class="opt"><div><b>${t.n}</b><small>${t.s}</small></div><button class="sw ${S.cfg[t.k]!==false?'on':''}" data-t="${t.k}"></button></div>`;
+  const lite = !!S.cfg.modo_ligero;
+  document.body.classList.toggle("lite", lite);
+  $("#liteSw").classList.toggle("on", lite);
+  setHTML($("#liteList"), lite
+    ? `<li><b>${Lx("Apagado:","Off:")}</b> ${Lx("revisar a los jugadores, rivales difíciles, dúo, sinergia y aviso de matchup, ayuda y temporizadores en partida, plan de partida y animaciones.","player checks, hard opponents, duo, synergy and matchup warning, in-game help and timers, game plan and animations.")}</li>
+       <li><b>${Lx("Siempre:","Always:")}</b> ${Lx("la ventana se cierra durante la partida.","the window closes during the game.")}</li>
+       <li>${Lx("Tus ajustes no se borran: al quitarlo vuelven a como estaban.","Your settings aren't lost: they come back when you turn it off.")}</li>`
+    : `<li>${Lx("Actívalo si notas la PC lenta o el juego con tirones.","Turn it on if your PC feels slow or the game stutters.")}</li>`);
+  const LITE_OFF = ["info_jugadores","rivales_dificiles","ayuda_partida","temporizadores","plan_partida","duo","sinergia","aviso_matchup"];
+  const tog = t=>{ const dis = lite && (LITE_OFF.includes(t.k) || t.k === "cerrar_en_partida");
+    const on = dis ? t.k === "cerrar_en_partida" : S.cfg[t.k]!==false;
+    return `<div class="opt ${dis?'dis':''}"><div><b>${t.n}</b><small>${dis?Lx("Lo controla el modo ligero. ","Controlled by lite mode. "):""}${t.s}</small></div><button class="sw ${on?'on':''}" data-t="${t.k}" ${dis?'data-dis="1"':''}></button></div>`; };
   $("#toggles").innerHTML = TOGGLES.map(tog).join("");
   $("#toggles2").innerHTML = TOGGLES2.map(tog).join("");
   $("#lang").value = S.cfg.idioma === "en" ? "en" : "es";
@@ -1919,7 +1941,10 @@ $("#flashKeys").onclick = async e => { const b=e.target.closest("[data-fl]"); if
 $("#lang").onchange = async e => { await saveCfg({idioma:e.target.value}); location.reload(); };
 $("#restOk").onclick = () => { if(S.restGame) localStorage.setItem("restOk", String(S.restGame)); $("#rest").classList.remove("on"); };
 $("#toggles2").onclick = e => $("#toggles").onclick(e);
+$("#liteSw").onclick = async () => { const on = !S.cfg.modo_ligero; await saveCfg({modo_ligero:on}); renderSettings();
+  toast(on ? Lx("Modo ligero activado","Lite mode on") : Lx("Modo ligero apagado","Lite mode off")); };
 $("#toggles").onclick = async e => { const b=e.target.closest("[data-t]"); if(!b) return;
+  if(b.dataset.dis){ toast(Lx("Quita el modo ligero para cambiar esto","Turn off lite mode to change this")); return; }
   const on = !b.classList.contains("on"); b.classList.toggle("on", on); await saveCfg({[b.dataset.t]:on}); toast("Guardado"); };
 document.addEventListener("input", e => {
   const el = e.target; if(!el.dataset.r) return;
@@ -2192,7 +2217,8 @@ async function tick(){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";
   }
   // Minimizada (por ejemplo, durante la partida) pregunta cada 3 s; al volver a verla, al momento
-  clearTimeout(S.tickT); S.tickT = setTimeout(tick, document.hidden ? 3000 : 1000);
+  const lite = S.cfg?.modo_ligero;
+  clearTimeout(S.tickT); S.tickT = setTimeout(tick, document.hidden ? (lite ? 5000 : 3000) : (lite ? 2000 : 1000));
 }
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ clearTimeout(S.tickT); tick(); } });
 (async()=>{ S.cfg = await api("/api/config"); if(S.cfg.idioma === "en") I18N.start(); renderSettings(); renderMains(); tick();

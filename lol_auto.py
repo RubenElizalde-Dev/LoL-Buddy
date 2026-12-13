@@ -512,7 +512,8 @@ class AutoChampSelect:
 
     # ---- duo: amigos en tu sala
     def watch_lobby(self):
-        if time.time() < self.lobby_next:
+        if time.time() < self.lobby_next or not self.cfg.get("duo", True):
+            self.duo = None if not self.cfg.get("duo", True) else self.duo
             return
         self.lobby_next = time.time() + 3
         lob = self.lcu.get("/lol-lobby/v2/lobby") or {}

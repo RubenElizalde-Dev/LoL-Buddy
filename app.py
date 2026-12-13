@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.15.1"
+VERSION = "1.15.2"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -582,6 +582,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": True, "config": APP.cfg})
             if self.path == "/api/update":
                 return self.json(start_update())
+            if self.path == "/api/update_check":   # boton "Buscar actualizacion"
+                return self.json(check_update_now())
             if self.path == "/api/running":
                 APP.set_running(data.get("running"))
                 return self.json({"ok": True})
@@ -901,6 +903,32 @@ def start_update():
     UPDATE["busy"] = True
     threading.Thread(target=update_now, args=(UPDATE["found"],), daemon=True).start()
     return {"ok": True}
+
+
+CHECK = {"at": 0, "last": None}
+
+
+def check_update_now():
+    """Boton "Buscar actualizacion": mira GitHub en el momento (como mucho una vez cada 10 s,
+    para no gastar el limite de consultas de GitHub)."""
+    if time.time() - CHECK["at"] < 10 and CHECK["last"]:
+        return CHECK["last"]
+    CHECK["at"] = time.time()
+    try:
+        found = updater.latest()
+    except Exception:
+        CHECK["last"] = None
+        return {"ok": False, "error": "offline"}
+    if found and updater.parse(found[0]) > updater.parse(VERSION):
+        if updater.FROZEN:   # con Python (sin .exe) solo se avisa: no hay nada que reemplazar
+            if found != UPDATE["found"]:
+                L.log(f"Hay una version nueva: {found[0]}. Pulsa Actualizar cuando quieras.")
+            UPDATE["found"] = found
+        res = {"ok": True, "found": found[0].lstrip("v"), "can_update": updater.FROZEN}
+    else:
+        res = {"ok": True, "found": None, "current": VERSION}
+    CHECK["last"] = res
+    return res
 
 
 def update_check_loop():

@@ -397,6 +397,9 @@ select{background:#0b1220;border:1px solid var(--line2);color:var(--text);border
 
 .ver{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-align:center;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ver #ver{opacity:.7}
+.verrow{display:flex;align-items:center;gap:8px}
+.chk{background:none;border:0;padding:0;color:var(--teal);font:600 10px "Segoe UI";letter-spacing:.06em;cursor:pointer;text-decoration:underline;text-underline-offset:2px;opacity:.85}
+.chk:hover{opacity:1;color:var(--gold-hi)} .chk:disabled{opacity:.5;cursor:default;text-decoration:none}
 .upd{width:100%;padding:9px 10px;border-radius:9px;font:600 11.5px "Segoe UI";letter-spacing:.08em;color:#05080f;
   background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));box-shadow:0 0 16px rgba(200,170,110,.35);animation:updGlow 2.4s ease-in-out infinite}
 .upd:hover{filter:brightness(1.1)}
@@ -771,7 +774,7 @@ main{container:main / inline-size;min-width:0}
     <div class="av"><img id="meIcon" alt=""></div>
     <div><b id="meName">Sin conexion</b><small><span class="dot" id="meDot"></span><span id="meSub">Abre el cliente de League</span></small></div>
   </div>
-  <div class="ver"><span id="ver"></span>
+  <div class="ver"><div class="verrow"><span id="ver"></span><button class="chk" id="chkBtn" title="Buscar actualización">Buscar actualización</button></div>
     <div class="credits">Creada por tu amigo <b>Kodda</b><br>(Ruben Elizalde)</div>
     <button class="upd" id="updBtn" style="display:none"></button>
     <div class="updNote" id="updNote" style="display:none"></div></div>
@@ -1002,7 +1005,7 @@ const I18N = (() => {
     "Orden de habilidades":"Skill order","Aparece al elegir campeon: que habilidad subir en cada nivel.":"Shows up when you pick: which ability to level each level.",
     "Objetos (set en la tienda del juego)":"Items (set in the in-game shop)",
     "Se ponen al elegir campeon y se ajustan al equipo enemigo.":"Set when you pick and adjusted to the enemy team.",
-    "Equipos":"Teams","Modo ligero":"Lite mode","Para PCs justas: quita funciones para que LoL Buddy gaste lo mínimo, pero sigue aceptando, baneando, eligiendo y poniendo runas, hechizos y objetos.":"For low-end PCs: turns features off so LoL Buddy uses as little as possible, but it still accepts, bans, picks and sets runes, spells and items.","Cerrar la ventana en partida":"Close the window in game","Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando":"When the game starts I close this window so the game gets more memory (about 450 MB) and reopen it when it ends. LoL Buddy keeps working","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
+    "Equipos":"Teams","Buscar actualización":"Check for updates","Modo ligero":"Lite mode","Para PCs justas: quita funciones para que LoL Buddy gaste lo mínimo, pero sigue aceptando, baneando, eligiendo y poniendo runas, hechizos y objetos.":"For low-end PCs: turns features off so LoL Buddy uses as little as possible, but it still accepts, bans, picks and sets runes, spells and items.","Cerrar la ventana en partida":"Close the window in game","Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando":"When the game starts I close this window so the game gets more memory (about 450 MB) and reopen it when it ends. LoL Buddy keeps working","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
     "Tus mains":"Your mains","Añadir":"Add","Maximiza primero":"Max first","Bloqueado":"Locked","Pre-seleccion":"Hovered",
     "Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).":
       "Up to 5 per lane, in order of preference. Hover a main to remove it or to mark opponents you don't want to play it against (⛔ Avoid).",
@@ -2013,8 +2016,20 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- actualizacion (solo si el usuario pulsa el boton) ---------- */
+$("#chkBtn").onclick = async () => {
+  const b = $("#chkBtn"); b.disabled = true; b.textContent = Lx("Buscando…","Checking…");
+  try{
+    const r = await api("/api/update_check", {});
+    if(!r.ok) toast(Lx("No pude conectar con GitHub. Revisa tu internet.","Couldn't reach GitHub. Check your internet."));
+    else if(r.found) toast(r.can_update ? Lx(`Hay una versión nueva: v${r.found}. Pulsa Actualizar.`,`New version available: v${r.found}. Press Update.`)
+                                        : Lx(`Hay una versión nueva: v${r.found}.`,`New version available: v${r.found}.`));
+    else toast(Lx(`Ya tienes la última versión (v${r.current}).`,`You're on the latest version (v${r.current}).`));
+  }catch(e){ toast(Lx("No pude buscar la actualización.","Couldn't check for updates.")); }
+  b.disabled = false; b.textContent = Lx("Buscar actualización","Check for updates");
+};
 function renderUpdate(u){
   const b = $("#updBtn");
+  $("#chkBtn").style.display = u ? "none" : "";
   b.style.display = u ? "block" : "none";
   if(!u){ $("#updNote").style.display = "none"; return; }
   const txt = u.busy ? "Actualizando..." : `Actualizar a v${u.version}`;

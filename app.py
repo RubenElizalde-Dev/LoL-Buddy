@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.15.2"
+VERSION = "1.15.3"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)

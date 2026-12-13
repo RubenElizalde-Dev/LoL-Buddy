@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.14.0"
+VERSION = "1.14.1"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "matchup_dificil": 0.47, "aram_auto": True, "aram_reroll": True, "aviso_descanso": True, "idioma": "es",
     "resumen_partida": True, "ayuda_partida": True, "notificaciones": True, "runas_propias": {},
     "movil": False, "movil_segundos": 25,
-    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True, "info_jugadores": True,
+    "duo": True, "rivales_dificiles": True, "temporizadores": True, "plan_partida": True, "info_jugadores": True, "cerrar_en_partida": True,
     "meta_lp": None, "perfiles": {}, "perfil": "", "guia_version": 1,
 }
 PORT = int(os.environ.get("LOLAUTO_PORT", "47821"))
@@ -70,7 +70,7 @@ EDITABLE = {
     "matchup_dificil": float, "aram_auto": bool, "aram_reroll": bool, "aviso_descanso": bool, "idioma": str,
     "resumen_partida": bool, "ayuda_partida": bool, "notificaciones": bool,
     "movil": bool, "movil_segundos": float,
-    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "info_jugadores": bool, "guia_version": int,
+    "duo": bool, "rivales_dificiles": bool, "temporizadores": bool, "plan_partida": bool, "info_jugadores": bool, "cerrar_en_partida": bool, "guia_version": int,
 }
 # Lo que guarda un perfil (mains, first picks, evitar, flash y los ajustes de la pestana Ajustes)
 PROFILE_KEYS = ["mains", "first_pick", "evitar", "flash_tecla"] + [
@@ -697,6 +697,11 @@ def window_icon_loop():
         try:
             found.clear()
             u.EnumWindows(each_cb, 0)
+            # En partida la ventana se cierra para dejarle la memoria al juego y vuelve sola al terminar
+            if sleep_window(u, found):
+                seen_at = None
+                time.sleep(0.5)
+                continue
             # Se cerro la ventana de LoL Buddy: se cierra el programa (y deja de elegir por ti)
             if found:
                 seen_at = time.time()
@@ -745,12 +750,77 @@ def window_icon_loop():
         time.sleep(0.5)
 
 
+WINDOW = {"proc": None, "asleep": False, "was_min": False, "min_on_wake": False, "prev_fg": None}
+
+
+def sleep_window(u, found):
+    """Cierra la ventana al empezar la partida (si no la estas mirando) y la vuelve a abrir al
+    terminar, minimizada si lo estaba. Devuelve True mientras la ventana esta dormida."""
+    if not APP:
+        return False
+    ph = APP.phase
+    in_game = ph in ("GameStart", "InProgress", "Reconnect")
+    if WINDOW["asleep"]:
+        APP.last_poll, APP.bye_at = time.time(), None     # que no se cierre el programa sin ventana
+        if found:                                         # la volviste a abrir tu
+            WINDOW["asleep"] = False
+            return False
+        if not in_game:
+            WINDOW["asleep"] = False
+            WINDOW["min_on_wake"] = WINDOW["was_min"]
+            WINDOW["prev_fg"] = u.GetForegroundWindow()
+            L.log("La partida terminó: vuelvo a abrir la ventana de LoL Buddy.")
+            open_window(f"http://127.0.0.1:{PORT}/")
+            APP.last_poll = time.time()
+        return True
+    if found and WINDOW["min_on_wake"]:
+        WINDOW["min_on_wake"] = False
+        for hwnd in found:
+            u.ShowWindow(hwnd, 7)                         # SW_SHOWMINNOACTIVE
+        if WINDOW["prev_fg"] and u.IsWindow(WINDOW["prev_fg"]):
+            u.SetForegroundWindow(WINDOW["prev_fg"])
+    bot = APP.bot
+    choosing = bool(bot and (bot.view.get("choice") or {}) and not bot.view["choice"].get("picked"))
+    if (found and ph == "InProgress" and APP.cfg.get("cerrar_en_partida", True) and not APP.sim_running
+            and not choosing and u.GetForegroundWindow() not in found):
+        WINDOW["was_min"] = all(u.IsIconic(h) for h in found)
+        WINDOW["asleep"] = True
+        APP.last_poll = time.time()
+        for hwnd in found:
+            u.PostMessageW(hwnd, 0x10, 0, 0)              # WM_CLOSE: se cierra como si pulsaras la X
+        threading.Timer(6, kill_window).start()           # por si quedo algun proceso de Edge
+        L.log("Empezó la partida: cierro la ventana de LoL Buddy para que el juego tenga más memoria. "
+              "Sigo funcionando y la vuelvo a abrir al terminar.")
+        return True
+    return False
+
+
+def kill_window():
+    p = WINDOW["proc"]
+    if WINDOW["asleep"] and p and p.poll() is None:
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+# La ventana es un Edge aparte: sin extensiones, barra lateral, compras, traductor ni servicios de
+# fondo que no hacen falta para una sola pagina local (unos 230 MB menos de RAM y 4 procesos menos).
+LIGHT_WINDOW = [
+    "--disable-extensions", "--disable-component-extensions-with-background-pages",
+    "--disable-background-networking", "--disable-component-update", "--disable-sync",
+    "--disable-default-apps", "--no-default-browser-check", "--disable-breakpad",
+    "--disable-features=msEdgeSidebarV2,msShoppingTrigger,msEdgeShoppingUI,EdgeCollections,msUndersideButton,"
+    "Translate,msEdgeTranslate,AutofillServerCommunication,MediaRouter,OptimizationHints,msImplicitSignin,"
+    "msEdgeEnhanceImages,msEdgeAutoDarkMode,SpareRendererForSitePerProcess",
+    "--disk-cache-size=8000000",
+]
+
+
 def open_window(url):
     exe = preflight.find_browser()
     profile = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "LoLAutoChampSelect", "ventana")
     if exe:
-        subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880", "--autoplay-policy=no-user-gesture-required",
-                          f"--user-data-dir={profile}", "--no-first-run"])
+        WINDOW["proc"] = subprocess.Popen([exe, f"--app={url}", "--window-size=1340,880", "--autoplay-policy=no-user-gesture-required",
+                          f"--user-data-dir={profile}", "--no-first-run"] + LIGHT_WINDOW)
         return
     webbrowser.open(url)
 
@@ -767,6 +837,8 @@ def watchdog():
     started = time.time()
     while True:
         time.sleep(1)
+        if WINDOW["asleep"]:
+            continue
         bye = APP.bye_at
         # 4 s de margen: si solo se recargo, vuelve a preguntar y no se cierra
         if bye and (APP.last_poll or 0) < bye and time.time() - bye > 4:

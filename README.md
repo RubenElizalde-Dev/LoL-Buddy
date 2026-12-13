@@ -91,6 +91,7 @@ Todo se cambia desde la pestaña **Ajustes** y **Mains** de la interfaz, o edita
 | `temporizadores` | `true` = en partida, avisar 1 minuto antes de que reaparezcan el dragón y el barón |
 | `plan_partida` | `true` = 3 claves para la partida en la pantalla de carga |
 | `info_jugadores` | `true` = revisar a los jugadores de tu partida (rango, racha y si ya jugaste con o contra ellos) |
+| `cerrar_en_partida` | `true` = al empezar la partida se cierra la ventana (más memoria para el juego) y se vuelve a abrir al terminar |
 | `meta_lp` | Tu objetivo de LP (se pone desde *Estadísticas*) |
 | `perfiles` / `perfil` | Tus perfiles guardados y el activo (se manejan desde *Ajustes*) |
 | `runas_propias` | Tus runas guardadas por campeón (se guardan desde *En vivo*; tienen prioridad sobre op.gg) |

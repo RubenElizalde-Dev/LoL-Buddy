@@ -117,7 +117,7 @@ main{height:100vh;overflow-y:auto;padding:28px 34px 34px}
 
 .card{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);position:relative;
-  backdrop-filter:blur(8px); box-shadow:0 20px 50px rgba(0,0,0,.35);
+  box-shadow:0 20px 50px rgba(0,0,0,.35);   /* sin desenfoque de fondo: costaba GPU en cada repintado */
 }
 .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(180deg,rgba(240,230,210,.05),transparent 30%)}
@@ -991,7 +991,7 @@ const I18N = (() => {
     "Orden de habilidades":"Skill order","Aparece al elegir campeon: que habilidad subir en cada nivel.":"Shows up when you pick: which ability to level each level.",
     "Objetos (set en la tienda del juego)":"Items (set in the in-game shop)",
     "Se ponen al elegir campeon y se ajustan al equipo enemigo.":"Set when you pick and adjusted to the enemy team.",
-    "Equipos":"Teams","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
+    "Equipos":"Teams","Cerrar la ventana en partida":"Close the window in game","Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando":"When the game starts I close this window so the game gets more memory (about 450 MB) and reopen it when it ends. LoL Buddy keeps working","Jugadores de la partida":"Players in this game","Tu equipo":"Your team","Rivales":"Enemies","Revisar a los jugadores":"Check the players","Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)":"Rank, streak and whether you've played with or against each player (allies in champ select, everyone on the loading screen)","Aliados":"Allies","Enemigos":"Enemies","Probar simulación":"Try a simulation","Actividad":"Activity",
     "Tus mains":"Your mains","Añadir":"Add","Maximiza primero":"Max first","Bloqueado":"Locked","Pre-seleccion":"Hovered",
     "Hasta 5 por linea, en orden de preferencia. Pasa el raton por un main para quitarlo o para marcar rivales contra los que no quieres jugarlo (⛔ Evitar).":
       "Up to 5 per lane, in order of preference. Hover a main to remove it or to mark opponents you don't want to play it against (⛔ Avoid).",
@@ -1209,6 +1209,7 @@ const TOGGLES2 = [
   {k:"rivales_dificiles", n:"Rivales difíciles para ti", s:"Miro en tu historial contra quién pierdes para banearlo y elegir mejor contra él"},
   {k:"temporizadores", n:"Temporizadores de jungla", s:"En partida apunto cuándo cae el dragón, el barón o el heraldo y te aviso 1 minuto antes de que reaparezcan"},
   {k:"plan_partida", n:"Plan de partida", s:"En la pantalla de carga, 3 claves para esa partida"},
+  {k:"cerrar_en_partida", n:"Cerrar la ventana en partida", s:"Al empezar la partida cierro esta ventana para que el juego tenga más memoria (unos 450 MB) y la vuelvo a abrir al terminar. LoL Buddy sigue funcionando"},
   {k:"info_jugadores", n:"Revisar a los jugadores", s:"Rango, racha y si ya jugaste con o contra cada jugador (aliados en la selección, todos en la pantalla de carga)"},
 ];
 const RANGES2 = [
@@ -2093,7 +2094,7 @@ function wizStep(key){
       <p class="lead">${Lx("Además de elegir por ti, aprendo de tus partidas y te doy información útil. Todo viene encendido; apaga lo que no quieras.",
         "Besides picking for you, I learn from your games and give you useful information. Everything starts on; turn off what you don't want.")}</p>
       <div class="wsec">${Lx("Al elegir","When picking")}</div>${g(["historial_propio","rivales_dificiles","duo","composicion_equipo","sinergia","aviso_matchup"])}
-      <div class="wsec">${Lx("En la partida","In game")}</div>${g(["plan_partida","info_jugadores","ayuda_partida","temporizadores"])}
+      <div class="wsec">${Lx("En la partida","In game")}</div>${g(["plan_partida","info_jugadores","ayuda_partida","temporizadores","cerrar_en_partida"])}
       <div class="wsec">${Lx("Después","After")}</div>${g(["resumen_partida","aviso_descanso","notificaciones"])}`;
   }
   if(key==="celular") return `<h2 class="goldtxt">${Lx("Desde el celular","From your phone")}<span class="wnew">${Lx("Nuevo","New")}</span></h2>
@@ -2190,8 +2191,10 @@ async function tick(){
   }catch(e){
     $("#phaseTitle").textContent = "Programa cerrado"; $("#phaseSub").textContent = "Vuelve a abrir Iniciar.bat";
   }
-  setTimeout(tick, 1000);
+  // Minimizada (por ejemplo, durante la partida) pregunta cada 3 s; al volver a verla, al momento
+  clearTimeout(S.tickT); S.tickT = setTimeout(tick, document.hidden ? 3000 : 1000);
 }
+document.addEventListener("visibilitychange", () => { if(!document.hidden){ clearTimeout(S.tickT); tick(); } });
 (async()=>{ S.cfg = await api("/api/config"); if(S.cfg.idioma === "en") I18N.start(); renderSettings(); renderMains(); tick();
   if(!S.cfg.tutorial_visto) setTimeout(() => openGuide(false), 700);   // primera vez: la guia se abre sola
   else if((S.cfg.guia_version || 1) < GUIDE_VERSION) setTimeout(() => openGuide(true), 700);   // ya la viste: solo las novedades

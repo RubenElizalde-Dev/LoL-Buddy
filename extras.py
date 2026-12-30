@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.request
 
+import estilos as E
 from i18n import LANG
 
 MAC = sys.platform == "darwin"
@@ -908,6 +909,9 @@ class LiveGame:
         role = next((r for r in info["roles"] if r in COUNTER), "fighter")
         if info["dmg"] == "kMagic" and role in ("fighter", "assassin"):
             role = "mage"
+        style = bot.style_of(my_cid)
+        if style:   # el consejo sigue el estilo que elegiste, no la clase del campeon
+            role = E.BY_KEY[style]["role"]
         cats = lambda i: set((items.get(i) or {}).get("categories") or [])
         has = lambda cat: any(cat in cats(i) and "Boots" not in cats(i) for i in mine)
         ok = lambda i: i and i in items and i not in mine

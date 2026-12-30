@@ -126,6 +126,7 @@ def to_id_list(raw):
 
 
 from i18n import LANG, tr
+import estilos as E
 import extras as X   # idioma de los mensajes: "es" o "en" (lo cambia Ajustes)
 
 
@@ -365,7 +366,9 @@ class AutoChampSelect:
                      "reason": None, "reason_vs": None, "vs": None, "allies": [], "enemies": [], "spells": None,
                      "runes": None, "rune_source": None, "timer": None,
                      "items": None, "items_note": None, "skills": None, "choice": None,
-                     "warning": None, "augments": None, "mode": None, "runes_own": False}
+                     "warning": None, "augments": None, "mode": None, "runes_own": False,
+                     # estilos entre los que elegir, el elegido (None = recomendado) y para que campeon
+                     "builds": None, "build": None, "build_for": None}
 
     def load_champions(self):
         data = self.lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
@@ -1085,7 +1088,7 @@ class AutoChampSelect:
             v["skills"] = self.skill_plan(cid, self.stats.build(cid, pos_for_stats, vs) or {})
         except Exception as e:
             log(f"No pude leer el orden de habilidades: {e}")
-        if self.cfg.get("auto_items", True):
+        if self.cfg.get("auto_items", True) or self.style_of(cid):
             try:
                 self.set_items(cid, opgg_pos, enemies)
             except Exception as e:
@@ -1226,7 +1229,7 @@ class AutoChampSelect:
             if not (self.stats.local.cached_only and pick_pending):
                 self.stats.local.cached_only = False
                 self.set_loadout(me["championId"], opgg_pos, enemies)
-                if self.cfg.get("auto_items", True):
+                if self.cfg.get("auto_items", True) or self.style_of(me["championId"]):
                     self.update_items(me["championId"], opgg_pos, enemies)
 
     def random_skin(self, me):
@@ -1704,6 +1707,43 @@ class AutoChampSelect:
                     f"el {smooth(row['win'], row['play'], 100):.1%} de las veces")
         return f"tu rival de línea es {self.name(vs)} (no hay suficientes datos de este enfrentamiento)"
 
+    # ---- estilo de juego que eliges (AP, tanque, hibrido...)
+    def style_of(self, cid):
+        """Estilo elegido para este campeon (None = la build recomendada)."""
+        return self.view.get("build") if self.view.get("build_for") == cid else None
+
+    def style_build(self, cid, opgg_pos, key):
+        items = self.item_data()
+        try:
+            build = self.stats.build(cid, opgg_pos) or {}   # sin filtrar por rival: asi salen mas estilos
+        except Exception:
+            build = {}   # sin internet quedan las builds base
+        full = lambda i: i in items and items[i].get("priceTotal", 0) >= 2000 and "Boots" not in (items[i].get("categories") or [])
+        return E.style_build(key, build, items, full, self.best_rune_page)
+
+    def style_options(self, cid, opgg_pos):
+        """Todos los estilos para la ventana: primero los que la gente juega, luego los experimentales."""
+        out = []
+        for s in E.STYLES:
+            b = self.style_build(cid, opgg_pos, s["k"])
+            out.append({"k": s["k"], "name": T(*s["name"]), "desc": T(*s["desc"]), "ids": b["core"],
+                        "key": b["page"]["selectedPerkIds"][0], "wr": b["wr"], "play": b["play"]})
+        return sorted(out, key=lambda o: -o["play"])
+
+    def choose_build(self, key, now=False):
+        """Elegiste un estilo en la ventana: el siguiente tick pone sus runas y objetos.
+        now: aplicarlo ya (la simulacion terminada no tiene mas ticks)."""
+        v, cid = self.view, self.view.get("build_for")
+        if getattr(self, "last_phase", None) != "ChampSelect" or not cid or not v.get("builds") or (key and key not in E.BY_KEY):
+            return False
+        v["build"] = key or None
+        if now:
+            pos = v["lane"] if v.get("lane") != "BLIND" else None
+            enemies = {e for e in v.get("enemies") or [] if e}
+            self.set_loadout(cid, pos, enemies)
+            self.update_items(cid, pos, enemies)
+        return True
+
     # ---- runas y hechizos (se actualizan si el rival de linea aparece despues)
     def set_loadout(self, cid, opgg_pos, enemies):
         opgg_pos = opgg_pos or self.stats.main_position(cid)
@@ -1711,6 +1751,8 @@ class AutoChampSelect:
             vs = self.enemy_laner(opgg_pos, enemies)
         except Exception:
             vs = None
+        if self.view.get("build_for") != cid:
+            self.view.update(build_for=cid, build=None, builds=None)   # otro campeon: se vuelve a elegir
         key = (cid, opgg_pos, vs)
         self.view.update(vs=vs, pick=self.view.get("pick") or cid)
         if self.warning_for != key:
@@ -1722,9 +1764,17 @@ class AutoChampSelect:
         if vs and self.view.get("reason_vs") != vs:
             # El rival de linea cambio (o aparecio) despues de elegir: el texto se rehace contra el nuevo.
             self.view.update(reason=self.matchup_reason(cid, opgg_pos, vs), reason_vs=vs)
+        style = self.style_of(cid)
+        key += (style,)
         if self.loadout_for == key:
             return
+        only_style = bool(self.loadout_for) and self.loadout_for[:3] == key[:3]   # los hechizos no cambian
         self.loadout_for = key
+        if not only_style:
+            try:
+                self.view["builds"] = self.style_options(cid, opgg_pos)
+            except Exception as e:
+                log(T(f"No pude preparar los estilos de juego: {e}", f"Couldn't prepare the playstyles: {e}"))
         try:
             build = self.stats.build(cid, opgg_pos, vs)
         except Exception as e:
@@ -1734,12 +1784,12 @@ class AutoChampSelect:
             self.view["skills"] = self.skill_plan(cid, build)
         except Exception as e:
             log(f"No pude leer el orden de habilidades: {e}")
-        if self.cfg.get("auto_spells", True):
+        if self.cfg.get("auto_spells", True) and not only_style:
             try:
                 self.set_spells(build, opgg_pos)
             except Exception as e:
                 log(f"No pude poner hechizos: {e}")
-        if self.cfg.get("auto_runes", True):
+        if self.cfg.get("auto_runes", True) or style:
             try:
                 self.set_runes(cid, opgg_pos, vs, build)
             except Exception as e:
@@ -1764,7 +1814,7 @@ class AutoChampSelect:
         return self._items
 
     def update_items(self, cid, opgg_pos, enemies):
-        key = (cid, opgg_pos, frozenset(enemies))   # con la linea: si te la cambian, se rehace
+        key = (cid, opgg_pos, frozenset(enemies), self.style_of(cid))   # con la linea: si te la cambian, se rehace
         if getattr(self, "items_for", None) == key or time.time() < getattr(self, "items_retry_at", 0):
             return
         self.items_for = key
@@ -1829,12 +1879,20 @@ class AutoChampSelect:
             if heavy_ap and 3111 in boots: boot = 3111
             elif heavy_ad and 3047 in boots: boot = 3047
         core_ids = list(core[0]["ids"]) if core else []
+        style = self.style_of(cid)
+        if style:   # elegiste un estilo: sus objetos en vez de los recomendados
+            st = self.style_build(cid, opgg_pos, style)
+            core_ids, pool, role = st["core"], st["core"] + st["rest"], st["role"]
+            if boots:   # sin botas en op.gg = campeon que no las usa
+                boot = 3111 if st["boot"] == 3047 and heavy_ap else st["boot"]
+            if opgg_pos not in ("JUNGLE", "SUPPORT"):   # esas lineas necesitan su objeto inicial propio
+                start = [{"ids": st["start"]}]
 
         used = set(core_ids) | {boot}
         counter, why = [], []
         def pick_counter(cands, fallback, label):
             for i in cands + [fallback]:
-                if i and ok(i) and i not in used:
+                if i and ok(i) and i not in used and not (style and E.clash(i, used)):
                     counter.append(i); used.add(i); why.append(label); return
         cats = lambda i: set(items[i].get("categories") or [])
         if healers:
@@ -1847,11 +1905,12 @@ class AutoChampSelect:
             pick_counter([i for i in pool if "Armor" in cats(i) and "Boots" not in cats(i)],
                          COUNTER_FALLBACK[role]["armor"], ("armadura", f"armadura porque tienen mucho daño físico ({ad:g} AD)"))
 
-        others = [i for i in pool if i not in used][:6]
+        others = [i for i in pool if i not in used and not (style and E.clash(i, used))][:6]
         blocks = []
         if start: blocks.append(("Inicio", list(start[0]["ids"]) + ([2055] if ok(2055) else [])))
         main = core_ids[:1] + ([boot] if boot else []) + core_ids[1:]
-        if main: blocks.append(("Nucleo" + (f" (vs {self.name(vs)})" if vs else ""), main))
+        style_name = T(*E.BY_KEY[style]["name"]) if style else ""
+        if main: blocks.append(("Nucleo" + (f": {style_name}" if style else f" (vs {self.name(vs)})" if vs else ""), main))
         if counter: blocks.append(("Contra su equipo: " + ", ".join(w[0] for w in why), counter))
         if others: blocks.append(("Otros buenos", others))
         if not blocks:
@@ -1860,7 +1919,7 @@ class AutoChampSelect:
         # el set de la tienda va en tu idioma; se marca el bloque "contra su equipo" para la interfaz
         blocks = [(tr(t), ids, t.startswith("Contra su equipo")) for t, ids in blocks]
 
-        title = f"LoL Buddy - {self.name(cid)}" + (f" vs {self.name(vs)}" if vs else "")
+        title = f"LoL Buddy - {self.name(cid)}" + (f" {style_name}" if style else f" vs {self.name(vs)}" if vs else "")
         new = {"title": title, "uid": f"lolauto-{cid}", "associatedChampions": [cid], "associatedMaps": [11],
                "map": "any", "mode": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
                "preferredItemSlots": [],
@@ -1993,9 +2052,11 @@ class AutoChampSelect:
         return False
 
     def set_runes(self, cid, opgg_pos, vs, build):
-        own = self.own_runes(cid)
-        page = own or self.best_rune_page(build)
-        source = "tus runas guardadas" if own else (
+        style = self.style_of(cid)
+        own = None if style else self.own_runes(cid)   # el estilo que eliges manda sobre tus runas guardadas
+        page = (dict(self.style_build(cid, opgg_pos, style)["page"]) if style
+                else own or self.best_rune_page(build))
+        source = T("estilo ", "playstyle: ") + T(*E.BY_KEY[style]["name"]) if style else "tus runas guardadas" if own else (
             f"las que más ganan{(' contra ' + self.name(vs)) if vs else ''}: {page['wr']:.1%}") if page else None
         if not page:
             page = self.riot_recommended(cid, opgg_pos)

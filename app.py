@@ -31,7 +31,7 @@ import remote
 import simular
 import updater
 
-VERSION = "1.15.3"
+VERSION = "1.16.0"
 BUSY_PHASES = ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 UPDATE_CHECK_SECONDS = 10 * 60
 UPDATE = {"found": None, "busy": False}   # version nueva encontrada en GitHub (tag, url)
@@ -596,6 +596,11 @@ class Handler(BaseHTTPRequestHandler):
                 shown = APP.sim_bot or APP.bot
                 ok = bool(shown) and shown.user_choose(int(data.get("id") or 0))
                 return self.json({"ok": ok})
+            if self.path == "/api/build":   # elegiste un estilo de juego (vacio = recomendado)
+                sim = APP.sim_bot
+                shown = sim or APP.bot
+                return self.json({"ok": bool(shown) and shown.choose_build(
+                    str(data.get("k") or ""), now=bool(sim) and not APP.sim_running)})
             if self.path == "/api/quit":   # se abrio otra version de LoL Buddy y toma su lugar
                 L.log("Se abrió otra versión de LoL Buddy; esta se cierra.")
                 threading.Timer(0.3, lambda: (APP.remote.stop_tunnel(), os._exit(0))).start()

@@ -382,6 +382,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 .item{width:42px;height:42px;border-radius:6px;overflow:hidden;border:1px solid var(--line2);background:#0b1220}
 .item img{width:100%;height:100%;display:block}
 .iblock.counter .item{border-color:rgba(232,64,87,.6);box-shadow:0 0 10px rgba(232,64,87,.25)}
+#builds{margin-top:18px;display:none}
+.blds{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
+.bld{display:flex;flex-direction:column;gap:7px;padding:12px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.03);
+  color:var(--text);cursor:pointer;text-align:left;font:inherit;transition:.15s}
+.bld:hover{border-color:var(--gold);background:rgba(200,170,110,.08)}
+.bld:disabled{cursor:default;opacity:.55}
+.bld.on{border-color:var(--teal);background:rgba(10,200,185,.1);box-shadow:0 0 0 3px rgba(10,200,185,.15);opacity:1}
+.bld b{font-size:14px}
+.bld small{font-size:11.5px;color:var(--muted);line-height:1.35}
+.bld .ics{display:flex;gap:5px;margin-top:auto}
+.bld .ics img{width:28px;height:28px;border-radius:5px}
+.bld .ok{color:var(--green)}
+.bld .exp{color:var(--gold)}
 .inote{font-size:12px;color:var(--muted);margin-top:12px}
 .fseg{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;flex:none}
 .fseg button{width:40px;padding:7px 0;font:600 13px "Segoe UI";color:var(--muted);background:#0b1220;transition:.2s}
@@ -856,6 +869,8 @@ main{container:main / inline-size;min-width:0}
         <div class="racts" id="rActs"></div>
       </div>
     </div>
+
+    <div class="card pad" id="builds"><h3 id="bldTitle"></h3><div class="blds" id="bldList"></div></div>
 
     <div class="card pad warn" id="warn" style="margin-top:18px"><h3>Matchup difícil</h3><div id="warnBody"></div></div>
     <div class="card pad" id="aug" style="margin-top:18px;display:none"><h3>Aumentos recomendados (Arena)</h3><div id="augBody"></div>
@@ -1453,6 +1468,21 @@ function renderLive(st){
     $("#rSrc").textContent = "";
   }
 
+  // estilos de juego: se eligen antes de empezar la partida
+  const blds = ph==="ChampSelect" && S.static ? v.builds : null;
+  $("#builds").style.display = blds ? "block" : "none";
+  if(blds){
+    $("#bldTitle").textContent = Lx("¿Cómo quieres jugar? Elige tu build","How do you want to play? Pick your build");
+    const pic = (src, n) => `<img src="${asset(src)}" alt="${n||""}" title="${n||""}">`;
+    const card = (k, name, desc, note, pics) => `<button class="bld ${(v.build||"")===k?"on":""}" aria-pressed="${(v.build||"")===k}" data-build="${k}" ${st.running||st.simulation?"":"disabled"}>
+      <b>${name}</b><small>${desc}</small>${note}<span class="ics">${pics}</span></button>`;
+    setHTML($("#bldList"), card("", Lx("Recomendada","Recommended"), Lx("La que más gana contra tu rival, o tus runas guardadas","Highest win rate against your opponent, or your saved runes"), "", "") +
+      blds.map(b=>card(b.k, b.name, b.desc,
+        b.play ? `<small class="ok">${Lx(`Gana ${(b.wr*100).toFixed(1)}% en ${b.play} partidas`,`Wins ${(b.wr*100).toFixed(1)}% over ${b.play} games`)}</small>`
+               : `<small class="exp">${Lx("Experimental: casi nadie la juega","Experimental: almost nobody plays it")}</small>`,
+        pic(S.static.perks[b.key]?.icon, S.static.perks[b.key]?.name) + b.ids.map(i=>pic(S.static.items[i]?.icon, S.static.items[i]?.name)).join(""))).join(""));
+  }
+
   // habilidades
   const sk = inCS ? v.skills : null;
   if(sk && sk.order?.length){
@@ -1580,6 +1610,9 @@ document.addEventListener("click", async e => {
     await saveCfg({meta_lp: {q: gs.dataset.goalset, tier, division: div}}); loadStats(); toast(Lx("Meta guardada","Goal saved")); }
   if(e.target.closest("[data-goaloff]")){ await saveCfg({meta_lp: null}); loadStats(); toast(Lx("Meta quitada","Goal removed")); }
   if(e.target.closest("#lastgOk")){ const g = S.lastState?.last_game; if(g) localStorage.setItem("lastGameOk", String(g.id)); $("#lastg").classList.remove("on"); }
+  const bd = e.target.closest("[data-build]");
+  if(bd){ const r = await api("/api/build", {k:bd.dataset.build});
+    toast(r.ok ? Lx("Build elegida: pongo sus runas y objetos","Build picked: setting its runes and items") : Lx("Ya no se puede cambiar la build","The build can't be changed anymore")); }
   if(e.target.closest("#rSave")){ const r = await api("/api/runes", {action:"save"});
     if(r.ok){ S.cfg = r.config; renderSettings(); toast(Lx("Runas guardadas para este campeón","Runes saved for this champion")); }
     else toast(Lx("No pude leer tus runas del cliente","Couldn't read your runes from the client")); }
